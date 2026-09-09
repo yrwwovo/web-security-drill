@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+
+{% block title %}编辑用户 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>编辑用户 #{{ user.id }}（{{ user.username }}）</h1>
+  <form method="post" class="form-card">
+    <div class="form-row">
+      <label>姓名</label>
+      <input type="text" name="name" value="{{ user.name }}" required>
+    </div>
+    <div class="form-row">
+      <label>性别</label>
+      <select name="gender">
+        <option value="male" {{ 'selected' if user.gender == 'male' else '' }}>男</option>
+        <option value="female" {{ 'selected' if user.gender == 'female' else '' }}>女</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label>手机号</label>
+      <input type="text" name="phone" value="{{ user.phone or '' }}">
+    </div>
+    <div class="form-row">
+      <label>邮箱</label>
+      <input type="text" name="email" value="{{ user.email or '' }}">
+    </div>
+    <button type="submit" class="btn-primary">保存</button>
+    <a href="{{ url_for('admin.users') }}" class="btn-small">返回</a>
+  </form>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ doctor.name }} - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <p><a href="{{ url_for('main.doctors') }}">&larr; 返回医生列表</a></p>
+  <div class="status-card">
+    <h1>{{ doctor.name }} <small class="muted">{{ doctor.title }}</small></h1>
+    <p>
+      科室：<a href="{{ url_for('main.department_detail', department_id=doctor.department_id) }}">{{ doctor.department_name }}</a>
+    </p>
+    <p class="muted">{{ doctor.bio }}</p>
+  </div>
+
+  <div class="status-card">
+    <h2>出诊排班</h2>
+    {% set slot_labels = {'morning': '上午', 'afternoon': '下午'} %}
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th>日期</th>
+          <th>时间段</th>
+          <th>剩余号源</th>
+          <th>号源总数</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for schedule in schedules %}
+          <tr class="schedule-row">
+            <td>{{ schedule.work_date }}</td>
+            <td>{{ slot_labels[schedule.time_slot] }}</td>
+            <td>{{ schedule.remaining }}</td>
+            <td>{{ schedule.quota }}</td>
+            <td><a href="{{ url_for('patient.book', schedule_id=schedule.id) }}" class="btn-small">预约</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="muted">暂无排班。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="form-hint">点击「预约」进行在线挂号（需登录患者账号）。</p>
+  </div>
+{% endblock %}

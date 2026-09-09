@@ -1,0 +1,50 @@
+# Environment（本地激活配置不入库；示例模板保留）
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtualenv
+.venv/
+venv/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Temporary
+*.tmp
+*.temp
+tmp/
+temp/
+
+# Python tooling
+.mypy_cache/
+.ruff_cache/
+
+# Local runtime artifacts
+instance/
+*.sqlite
+*.db
+
+# Agent / local tool state
+.codex/
+.opencode/
+.claude/
+.agent/
+.agents/

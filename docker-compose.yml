@@ -1,0 +1,50 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: medsecure-db
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    # 默认不对外暴露；如需宿主机直连数据库调试，取消下面注释
+    # ports:
+    #   - "3306:3306"
+
+  web:
+    build: .
+    container_name: medsecure-web
+    restart: unless-stopped
+    environment:
+      SECRET_KEY: ${SECRET_KEY}
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_USER: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+      DB_NAME: ${MYSQL_DATABASE}
+      LAB_DIFFICULTY: ${LAB_DIFFICULTY:-easy}
+      Q04_DB_HOST: db
+      Q04_DB_PORT: "3306"
+      Q04_DB_USER: q04_search_user
+      Q04_DB_PASSWORD: ${Q04_DB_PASSWORD}
+      Q04_DB_NAME: challenge_q04
+    ports:
+      - "5000:5000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  # 后续阶段：在此新增 waf service（host -> waf -> web），
+  # 届时将端口映射从 web 迁移到 waf，web 不再直接对宿主机暴露。
+
+volumes:
+  mysql_data:

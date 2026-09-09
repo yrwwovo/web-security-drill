@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+
+{% block title %}管理后台 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>管理后台</h1>
+  <div class="card-list">
+    <a class="card-item" href="{{ url_for('admin.users') }}">
+      <div><h3>用户管理</h3><p>共 {{ counts.users }} 个用户</p></div>
+    </a>
+    <a class="card-item" href="{{ url_for('admin.departments') }}">
+      <div><h3>科室管理</h3><p>共 {{ counts.departments }} 个科室</p></div>
+    </a>
+    <a class="card-item" href="{{ url_for('admin.doctors') }}">
+      <div><h3>医生管理</h3><p>共 {{ counts.doctors }} 位医生</p></div>
+    </a>
+    <a class="card-item" href="{{ url_for('admin.schedules') }}">
+      <div><h3>排班管理</h3><p>共 {{ counts.schedules }} 条排班</p></div>
+    </a>
+    <a class="card-item" href="{{ url_for('admin.appointments') }}">
+      <div><h3>预约管理</h3><p>共 {{ counts.appointments }} 条预约</p></div>
+    </a>
+    <a class="card-item" href="{{ url_for('admin_challenge.index') }}">
+      <div><h3>Security Challenges</h3><p>共 {{ counts.challenges }} 个挑战</p></div>
+    </a>
+  </div>
+{% endblock %}

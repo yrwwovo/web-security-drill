@@ -1,0 +1,75 @@
+# MedSecure
+
+医院/诊所在线预约管理系统 —— Web 安全攻防演练平台（Phase 2.2）
+
+## 项目简介
+
+课程项目《题 4：Web 安全攻防演练平台》的红蓝攻防靶场底座：
+
+- 最终目标：红队攻击故意设计的 Web 漏洞，蓝队用自研流量检测 / WAF 检测、拦截攻击，限时攻防演示
+- 当前阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**；已具备医院预约业务、Challenge 管理框架与六个教学场景。
+- 阶段状态：Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；正式 pytest 基线为 **93/93 全部通过**。
+
+> 教学项目：全部为模拟数据，不连接真实医疗服务，仅在本地 Docker 环境运行。
+
+## 技术栈
+
+Python + Flask · MySQL 8 · Flask Templates + HTML/CSS/JS · Docker + Docker Compose
+
+## 快速开始
+
+```bash
+docker compose up --build
+```
+
+启动后浏览器访问：http://localhost:5000
+
+### 默认账号
+
+| 角色 | 账号 | 密码 |
+| --- | --- | --- |
+| 管理员 | admin | admin123 |
+| 医生 | doctor1 ~ doctor15 | doctor123 |
+| 患者 | patient1 | patient123 |
+
+### 一键重置（还原数据库）
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+`-v` 删除 MySQL 数据卷，容器再次启动时 `database/init.sql` 自动重新执行。
+
+### 运行测试（独立测试环境）
+
+```powershell
+.\scripts\test.ps1
+```
+
+自动化测试包含有状态 / 破坏性的安全 Challenge 测试（提交记录写入、Q05 密码重置、接管 doctor15 等），**禁止**在开发/演示容器内直接运行 `docker compose exec web python -m pytest tests/`。
+
+- pytest 内置防误跑保护：检测到开发数据库时立即拒绝执行（fail fast，写库前终止）
+- 测试在独立 Docker 测试栈（`docker-compose.test.yml`，project `medsecure-test`）中运行：
+  `test-runner` → 独立 `db-test`（MySQL 8 + 同一份 `database/init.sql`，challenge_q04 隔离模型原样复刻）
+- 每轮从干净 seed 开始，结束后整个测试栈（含数据卷）自动销毁
+- 不影响 `docker compose up` 的开发/演示环境及其数据
+
+## 当前能力与边界
+
+已实现：用户系统（患者/医生/管理员）、科室/医生/排班浏览、预约（创建/查看/取消/完成）、医疗信息综合搜索、管理员后台 CRUD、双主题、难度配置切换与 Docker 化部署。
+
+Challenge 能力：任务入口 `/challenge`、管理入口 `/admin/challenges`、答案 Resolver / Registry、完成凭证与提交记录，以及 Q01-Q06 六个教学场景。正常业务路径应保持安全，故意漏洞仅限指定 Challenge 路径；真实管理员、Q04 独立只读数据域与 Q06 文件沙箱保持既定隔离边界。
+
+尚未开始：WAF / Blue Team、自动化红队脚本、新 Challenge、攻防赛制与扩展计分系统。
+
+## 文档
+
+| 文档 | 内容 |
+| --- | --- |
+| [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) | 当前阶段、正式测试基线与后续计划 |
+| [docs/challenges.md](docs/challenges.md) | Q01-Q06 实现状态与边界（仅开发者 / 管理员） |
+| [AGENTS.md](AGENTS.md) | Agent 开发约束与 Challenge 边界 |
+| [docs/requirements.md](docs/requirements.md) | 项目背景与 Phase 1 业务需求 |
+| [docs/architecture.md](docs/architecture.md) | 系统架构、Flask 模块划分、Docker 拓扑 |
+| [docs/database.md](docs/database.md) | 数据库表设计、关系、种子数据 |

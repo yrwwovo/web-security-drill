@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+
+{% block title %}首页 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  {% from '_logo.html' import logo %}
+  <section class="hero hero-portal">
+    <div class="brand-lg">
+      {{ logo(60) }}
+      <div>
+        <h1>北京工商大学医院预约管理系统</h1>
+        <p class="brand-en">Beijing Technology &amp; Business University Hospital</p>
+        <p class="hero-sub">在线预约挂号 · 科室导航 · 医生团队</p>
+      </div>
+    </div>
+    <p class="hero-actions">
+      <a href="{{ url_for('main.departments') }}" class="btn-primary">预约挂号</a>
+      <a href="{{ url_for('main.doctors') }}" class="btn-primary btn-outline">查看医生</a>
+    </p>
+    <form class="hero-search" action="{{ url_for('search.index') }}" method="get">
+      <input type="text" name="q" placeholder="请输入医生 / 科室 / 疾病 / 症状" aria-label="医疗信息搜索">
+      <button type="submit" class="btn-primary">搜索</button>
+    </form>
+    <p class="hero-hot">
+      热门：{% for kw in ['胃炎', '高血压', '湿疹', '颈椎病', '失眠'] %}<a href="{{ url_for('search.index', q=kw) }}">{{ kw }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+    </p>
+  </section>
+
+  <div class="service-grid">
+    <a class="service-item" href="{{ url_for('main.departments') }}">
+      <div class="service-title">预约挂号</div>
+      <div class="service-desc">按科室选择医生</div>
+    </a>
+    <a class="service-item" href="{{ url_for('main.departments') }}">
+      <div class="service-title">科室导航</div>
+      <div class="service-desc">了解各科室服务</div>
+    </a>
+    <a class="service-item" href="{{ url_for('main.doctors') }}">
+      <div class="service-title">医生团队</div>
+      <div class="service-desc">查看医生简介与排班</div>
+    </a>
+    <a class="service-item" href="{{ url_for('patient.appointments') }}">
+      <div class="service-title">我的预约</div>
+      <div class="service-desc">查看与取消预约</div>
+    </a>
+  </div>
+
+  {% if db_ok %}
+    <div class="stats-strip">
+      <div class="stat">
+        <div class="stat-num">{{ departments|length }}</div>
+        <div class="stat-label">个科室</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">{{ doctors|length }}</div>
+        <div class="stat-label">位医生</div>
+      </div>
+      <div class="stat">
+        <div class="stat-num">7</div>
+        <div class="stat-label">天出诊排班</div>
+      </div>
+    </div>
+
+    <section class="status-card">
+      <h2>热门科室</h2>
+      <div class="card-list">
+        {% for dept in departments[:5] %}
+          <a class="card-item" href="{{ url_for('main.department_detail', department_id=dept.id) }}">
+            <div>
+              <h3>{{ dept.name }}</h3>
+              <p>{{ dept.description }}</p>
+            </div>
+            <span class="badge">{{ dept.doctor_count }} 位医生</span>
+          </a>
+        {% endfor %}
+      </div>
+      <p class="card-more"><a href="{{ url_for('main.departments') }}">查看全部科室 &rarr;</a></p>
+    </section>
+
+    <section class="status-card">
+      <h2>医生团队</h2>
+      <div class="card-list">
+        {% for doctor in doctors[:3] %}
+          <a class="card-item" href="{{ url_for('main.doctor_detail', doctor_id=doctor.id) }}">
+            <div>
+              <h3>{{ doctor.name }} <small class="muted">{{ doctor.title }}</small></h3>
+              <p>{{ doctor.department_name }} · 可在线预约</p>
+            </div>
+            <span class="badge">去预约</span>
+          </a>
+        {% endfor %}
+      </div>
+      <p class="card-more"><a href="{{ url_for('main.doctors') }}">查看全部 {{ doctors|length }} 位医生 &rarr;</a></p>
+    </section>
+
+    <section class="status-card">
+      <h2>医院公告</h2>
+      <ul class="announce-list">
+        <li><span class="announce-tag">门诊时间</span><span>周一至周日 8:00 - 17:00，节假日以院方通知为准</span></li>
+        <li><span class="announce-tag">就诊须知</span><span>请按预约时段提前 15 分钟到院，并携带有效身份证件</span></li>
+        <li><span class="announce-tag">安全声明</span><span>本平台为安全实验仿真平台，请勿提交真实个人信息</span></li>
+      </ul>
+    </section>
+  {% else %}
+    <section class="status-card">
+      <h2>系统状态</h2>
+      <p>数据库连接：<span class="err">异常</span></p>
+    </section>
+  {% endif %}
+{% endblock %}

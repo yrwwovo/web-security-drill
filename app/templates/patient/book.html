@@ -1,0 +1,26 @@
+{% extends 'base.html' %}
+
+{% block title %}预约确认 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  {% set slot_labels = {'morning': '上午', 'afternoon': '下午'} %}
+  <h1>预约确认</h1>
+  <div class="status-card">
+    <p>医生：<strong>{{ schedule.doctor_name }}</strong>（{{ schedule.doctor_title }}）</p>
+    <p>科室：{{ schedule.department_name }}</p>
+    <p>日期：{{ schedule.work_date }}　时间段：{{ slot_labels[schedule.time_slot] }}</p>
+    <p>剩余号源：<strong>{{ schedule.remaining }}</strong> / {{ schedule.quota }}</p>
+  </div>
+
+  {% if schedule.remaining > 0 %}
+    <form method="post" class="form-card">
+      <div class="form-row">
+        <label for="note">病情描述（选填）</label>
+        <textarea id="note" name="note" rows="3" placeholder="请简要描述症状，方便医生提前了解"></textarea>
+      </div>
+      <button type="submit" class="btn-primary">确认预约</button>
+    </form>
+  {% else %}
+    <div class="flash flash-error">该时段号源已满，请选择其他时段。</div>
+  {% endif %}
+{% endblock %}

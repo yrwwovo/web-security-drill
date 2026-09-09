@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+
+{% block title %}登录 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  {% from '_logo.html' import logo %}
+  <div class="auth-page">
+    <div class="auth-brand">
+      {{ logo(48) }}
+      <div class="auth-brand-name">北京工商大学医院</div>
+      <div class="auth-brand-sub">预约管理系统</div>
+    </div>
+    <h1>登录</h1>
+    <form method="post" class="form-card">
+      <div class="form-row">
+        <label for="username">用户名</label>
+        <input type="text" id="username" name="username" required autofocus>
+      </div>
+      <div class="form-row">
+        <label for="password">密码</label>
+        <input type="password" id="password" name="password" required>
+      </div>
+      <button type="submit" class="btn-primary">登录</button>
+      <p class="form-hint">还没有账号？<a href="{{ url_for('auth.register') }}">去注册</a></p>
+      <p class="form-hint"><a href="{{ url_for('recovery.start') }}">忘记密码？</a></p>
+    </form>
+  </div>
+{% endblock %}

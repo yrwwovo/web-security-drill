@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if challenge %}编辑 Challenge{% else %}创建 Challenge{% endif %} - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>{% if challenge %}编辑 Challenge #{{ challenge.id }}{% else %}创建 Challenge{% endif %}</h1>
+  <form method="post" class="form-card" style="max-width: 640px">
+    <div class="form-row">
+      <label>标题（红队可见）</label>
+      <input type="text" name="title" value="{{ challenge.title if challenge else '' }}" required>
+    </div>
+    <div class="form-row">
+      <label>任务目标描述（红队可见）</label>
+      <textarea name="description" rows="3">{{ challenge.description if challenge else '' }}</textarea>
+    </div>
+    <div class="form-row">
+      <label>难度</label>
+      <select name="difficulty">
+        {% for d in difficulties %}
+          <option value="{{ d }}" {{ 'selected' if challenge and challenge.difficulty == d else '' }}>{{ difficulty_labels[d] }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label>分类</label>
+      <select name="category">
+        {% for c in categories %}
+          <option value="{{ c }}" {{ 'selected' if challenge and challenge.category == c else '' }}>{{ c }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label>漏洞类型（仅管理员可见）</label>
+      <input type="text" name="vulnerability_type" value="{{ challenge.vulnerability_type if challenge and challenge.vulnerability_type else '' }}" placeholder="如：SQL Injection（后续阶段填写）">
+    </div>
+    <div class="form-row">
+      <label>目标类型 / 目标键（预留）</label>
+      <div style="display:flex;gap:8px">
+        <input type="text" name="target_type" value="{{ challenge.target_type if challenge and challenge.target_type else '' }}" placeholder="target_type">
+        <input type="text" name="target_key" value="{{ challenge.target_key if challenge and challenge.target_key else '' }}" placeholder="target_key">
+      </div>
+    </div>
+    <div class="form-row">
+      <label>答案类型（预留）</label>
+      <input type="text" name="answer_type" value="{{ challenge.answer_type if challenge and challenge.answer_type else '' }}" placeholder="如：static / dynamic">
+    </div>
+    <div class="form-row">
+      <label>Resolver</label>
+      <select name="resolver_type">
+        {% for r in resolver_types %}
+          <option value="{{ r }}" {{ 'selected' if challenge and challenge.resolver_type == r else '' }}>{{ r }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label>答案（static Resolver；服务端仅存哈希。编辑时留空表示不修改）</label>
+      <input type="text" name="answer" value="" autocomplete="off" placeholder="{% if challenge %}留空表示不修改答案{% else %}输入答案{% endif %}">
+    </div>
+    <div class="form-row">
+      <label>分值</label>
+      <input type="number" name="points" min="0" value="{{ challenge.points if challenge else 100 }}" required>
+    </div>
+    <div class="form-row">
+      <label><input type="checkbox" name="enabled" value="1" {{ 'checked' if not challenge or challenge.enabled else '' }} style="width:auto"> 启用（对红队开放）</label>
+    </div>
+    <button type="submit" class="btn-primary">保存</button>
+    <a href="{{ url_for('admin_challenge.index') }}" class="btn-small">返回</a>
+  </form>
+{% endblock %}

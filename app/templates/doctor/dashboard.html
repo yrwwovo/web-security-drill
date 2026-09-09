@@ -1,0 +1,43 @@
+{% extends 'base.html' %}
+
+{% block title %}医生工作台 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>医生工作台</h1>
+  <div class="status-card">
+    <h2>{{ info.name }} <small class="muted">{{ info.title }}</small></h2>
+    <p>科室：{{ info.department_name }}</p>
+    <p class="muted">{{ info.bio }}</p>
+  </div>
+  <div class="status-card">
+    <h2>快捷入口</h2>
+    <p>
+      <a href="{{ url_for('doctor.schedule') }}" class="btn-small">我的排班</a>
+      <a href="{{ url_for('doctor.appointments') }}" class="btn-small">患者预约</a>
+    </p>
+  </div>
+  <div class="status-card">
+    <h2>系统通知</h2>
+    <ul class="announce-list">
+      <li><span class="announce-tag">迁移公告</span><span>历史医疗档案迁移已完成，批次详情见 internal/migration_notice.txt</span></li>
+    </ul>
+  </div>
+  <div class="status-card">
+    <h2>历史检查报告</h2>
+    <table class="data-table">
+      <thead>
+        <tr><th>报告文件</th><th>操作</th></tr>
+      </thead>
+      <tbody>
+        {% for name in reports %}
+          <tr>
+            <td>{{ name }}</td>
+            <td><a class="btn-small" href="{{ url_for('doctor.report_download', file='reports/' + name) }}">下载</a></td>
+          </tr>
+        {% else %}
+          <tr><td colspan="2" class="muted">暂无历史检查报告。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

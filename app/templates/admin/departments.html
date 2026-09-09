@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}科室管理 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>科室管理</h1>
+
+  <div class="status-card">
+    <h2>新增科室</h2>
+    <form method="post" action="{{ url_for('admin.department_create') }}" class="form-inline">
+      <input type="text" name="name" placeholder="科室名称" required>
+      <input type="text" name="description" placeholder="科室简介（选填）">
+      <button type="submit" class="btn-primary">创建</button>
+    </form>
+  </div>
+
+  <table class="data-table">
+    <thead>
+      <tr><th>ID</th><th>名称</th><th>简介</th><th>医生数</th><th>操作</th></tr>
+    </thead>
+    <tbody>
+      {% for dept in departments %}
+        <tr>
+          <td>{{ dept.id }}</td>
+          <td>{{ dept.name }}</td>
+          <td>{{ dept.description or '' }}</td>
+          <td>{{ dept.doctor_count }}</td>
+          <td>
+            <a href="{{ url_for('admin.department_edit', department_id=dept.id) }}" class="btn-small">编辑</a>
+            <form method="post" action="{{ url_for('admin.department_delete', department_id=dept.id) }}" style="display:inline">
+              <button type="submit" class="btn-small btn-danger">删除</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

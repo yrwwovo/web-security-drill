@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+
+{% block title %}Security Challenges - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  {% set difficulty_labels = {'easy': 'Easy', 'medium': 'Medium', 'insane': 'Insane'} %}
+  <div class="challenge-portal-head">
+    <h1>Security Challenges</h1>
+    <p class="muted">当前开放的挑战任务</p>
+  </div>
+
+  <div class="card-list">
+    {% for item in items %}
+      {% set c = item.challenge %}
+      <a class="card-item" href="{{ url_for('challenge.detail', challenge_id=c.id) }}">
+        <div>
+          <h3><span class="challenge-num">Q{{ '%02d' % c.id }}</span> {{ c.title }}
+            <span class="diff-badge diff-{{ c.difficulty }}">{{ difficulty_labels[c.difficulty] }}</span>
+          </h3>
+          <p>{{ c.description }}</p>
+        </div>
+        <span class="badge {{ 'badge-solved' if item.solved else '' }}">
+          {{ '已完成' if item.solved else '进行中' }}
+        </span>
+      </a>
+    {% else %}
+      <div class="status-card">
+        <p>当前没有开放的 Challenge。</p>
+      </div>
+    {% endfor %}
+  </div>
+
+  <p class="form-hint" style="margin-top:16px">完成任务后提交答案，系统将记录完成状态。</p>
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+
+{% block title %}医生团队 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>医生团队</h1>
+  <div class="card-list">
+    {% for doctor in doctors %}
+      <a class="card-item" href="{{ url_for('main.doctor_detail', doctor_id=doctor.id) }}">
+        <div>
+          <h3>{{ doctor.name }} <small class="muted">{{ doctor.title }}</small></h3>
+          <p class="muted">{{ doctor.department_name }}</p>
+          <p>{{ doctor.bio }}</p>
+        </div>
+      </a>
+    {% endfor %}
+  </div>
+{% endblock %}

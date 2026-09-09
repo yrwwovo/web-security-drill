@@ -1,0 +1,37 @@
+{% extends 'base.html' %}
+
+{% block title %}Challenge 管理 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>Security Challenge 管理</h1>
+  <p><a href="{{ url_for('admin_challenge.create') }}" class="btn-primary">创建 Challenge</a></p>
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>ID</th><th>标题</th><th>难度</th><th>分类</th><th>漏洞类型</th>
+        <th>启用</th><th>分值</th><th>完成人数</th><th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for c in challenges %}
+        <tr>
+          <td>Q{{ '%02d' % c.id }}</td>
+          <td><a href="{{ url_for('admin_challenge.detail', challenge_id=c.id) }}">{{ c.title }}</a></td>
+          <td><span class="diff-badge diff-{{ c.difficulty }}">{{ difficulty_labels[c.difficulty] }}</span></td>
+          <td>{{ c.category or '' }}</td>
+          <td>{{ c.vulnerability_type or '—' }}</td>
+          <td>{{ '是' if c.enabled else '否' }}</td>
+          <td>{{ c.points }}</td>
+          <td>{{ c.solvers }}</td>
+          <td>
+            <a href="{{ url_for('admin_challenge.edit', challenge_id=c.id) }}" class="btn-small">编辑</a>
+            <form method="post" action="{{ url_for('admin_challenge.toggle', challenge_id=c.id) }}" style="display:inline">
+              <button type="submit" class="btn-small">{{ '禁用' if c.enabled else '启用' }}</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

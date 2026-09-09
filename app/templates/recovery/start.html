@@ -1,0 +1,21 @@
+{% extends 'base.html' %}
+
+{% block title %}找回密码 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <div class="auth-page">
+    <h1>找回密码</h1>
+    <form method="post" class="form-card">
+      <div class="form-row">
+        <label for="username">用户名</label>
+        <input type="text" id="username" name="username" required autofocus>
+      </div>
+      <div class="form-row">
+        <label for="phone_last4">注册手机尾号（4 位）</label>
+        <input type="text" id="phone_last4" name="phone_last4" maxlength="4" required>
+      </div>
+      <button type="submit" class="btn-primary">验证身份</button>
+      <p class="form-hint"><a href="{{ url_for('auth.login') }}">返回登录</a></p>
+    </form>
+  </div>
+{% endblock %}

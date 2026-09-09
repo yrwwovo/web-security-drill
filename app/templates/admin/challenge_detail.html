@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}Challenge 详情 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <p><a href="{{ url_for('admin_challenge.index') }}">&larr; 返回 Challenge 管理</a></p>
+
+  <div class="status-card">
+    <h1>Q{{ '%02d' % challenge.id }} {{ challenge.title }}</h1>
+    <table class="data-table">
+      <tbody>
+        <tr><th style="width:160px">难度</th><td><span class="diff-badge diff-{{ challenge.difficulty }}">{{ difficulty_labels[challenge.difficulty] }}</span></td></tr>
+        <tr><th>分类</th><td>{{ challenge.category or '—' }}</td></tr>
+        <tr><th>漏洞类型</th><td>{{ challenge.vulnerability_type or '—' }}</td></tr>
+        <tr><th>目标类型</th><td>{{ challenge.target_type or '—' }}</td></tr>
+        <tr><th>目标键</th><td>{{ challenge.target_key or '—' }}</td></tr>
+        <tr><th>答案类型</th><td>{{ challenge.answer_type or '—' }}</td></tr>
+        <tr><th>Resolver</th><td>{{ challenge.resolver_type }}</td></tr>
+        <tr><th>启用</th><td>{{ '是' if challenge.enabled else '否' }}</td></tr>
+        <tr><th>分值</th><td>{{ challenge.points }}</td></tr>
+        <tr><th>任务目标</th><td>{{ challenge.description }}</td></tr>
+        <tr><th>创建 / 更新</th><td>{{ challenge.created_at }} / {{ challenge.updated_at }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="status-card">
+    <h2>提交记录（{{ submissions|length }}）</h2>
+    <table class="data-table">
+      <thead>
+        <tr><th>用户</th><th>用户名</th><th>结果</th><th>提交时间</th><th>解决时间</th></tr>
+      </thead>
+      <tbody>
+        {% for s in submissions %}
+          <tr>
+            <td>{{ s.name }}</td>
+            <td>{{ s.username }}</td>
+            <td><span class="status {{ 'status-booked' if s.result == 'correct' else 'status-cancelled' }}">{{ '正确' if s.result == 'correct' else '错误' }}</span></td>
+            <td>{{ s.submitted_at }}</td>
+            <td>{{ s.solved_at or '—' }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="5" class="muted">暂无提交记录。</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

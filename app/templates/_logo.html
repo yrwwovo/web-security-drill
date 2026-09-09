@@ -1,0 +1,9 @@
+{# 北工商蓝色校徽（素材：1-2校徽-蓝色.png，已复制到 static/assets，未做任何修改）
+   白色圆盘衬托保证 Light / Dark 及蓝色 Header 下的显示效果
+   size 参数控制展示高度（px），原始比例不拉伸不变形 #}
+{% macro logo(size=36) -%}
+<span class="logo-wrap" style="--logo-size: {{ size }}px">
+  <img class="brand-logo" src="{{ url_for('static', filename='assets/btbu-emblem-blue.png') }}"
+       alt="北京工商大学医院校徽">
+</span>
+{%- endmacro %}

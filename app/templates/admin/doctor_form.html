@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+
+{% block title %}{% if doctor %}编辑医生{% else %}新增医生{% endif %} - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>{% if doctor %}编辑医生 #{{ doctor.id }}{% else %}新增医生{% endif %}</h1>
+  <form method="post" class="form-card">
+    {% if not doctor %}
+      <div class="form-row">
+        <label>关联医生账号</label>
+        <select name="user_id" required>
+          <option value="">请选择账号</option>
+          {% for u in doctor_users %}
+            <option value="{{ u.id }}">{{ u.username }}（{{ u.name }}）</option>
+          {% endfor %}
+        </select>
+      </div>
+    {% endif %}
+    <div class="form-row">
+      <label>所属科室</label>
+      <select name="department_id" required>
+        {% for dept in departments %}
+          <option value="{{ dept.id }}" {{ 'selected' if doctor and doctor.department_id == dept.id else '' }}>{{ dept.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="form-row">
+      <label>职称</label>
+      <input type="text" name="title" value="{{ doctor.title if doctor else '' }}" placeholder="如：主任医师" required>
+    </div>
+    <div class="form-row">
+      <label>简介</label>
+      <textarea name="bio" rows="3">{{ doctor.bio if doctor else '' }}</textarea>
+    </div>
+    <button type="submit" class="btn-primary">保存</button>
+    <a href="{{ url_for('admin.doctors') }}" class="btn-small">返回</a>
+  </form>
+{% endblock %}

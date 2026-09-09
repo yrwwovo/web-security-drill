@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+
+{% block title %}预约管理 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>预约管理</h1>
+  {% set status_labels = {'pending': '待确认', 'booked': '已预约', 'cancelled': '已取消', 'completed': '已完成'} %}
+  {% set slot_labels = {'morning': '上午', 'afternoon': '下午'} %}
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>ID</th><th>患者</th><th>医生</th><th>科室</th><th>日期</th><th>时段</th><th>状态</th><th>操作</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for appt in appointments %}
+        <tr>
+          <td>{{ appt.id }}</td>
+          <td>{{ appt.patient_name }}</td>
+          <td>{{ appt.doctor_name }}</td>
+          <td>{{ appt.department_name }}</td>
+          <td>{{ appt.work_date }}</td>
+          <td>{{ slot_labels[appt.time_slot] }}</td>
+          <td><span class="status status-{{ appt.status }}">{{ status_labels[appt.status] }}</span></td>
+          <td>
+            <form method="post" action="{{ url_for('admin.appointment_delete', appointment_id=appt.id) }}" style="display:inline">
+              <button type="submit" class="btn-small btn-danger">删除</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

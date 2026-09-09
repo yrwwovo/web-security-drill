@@ -1,0 +1,20 @@
+{% extends 'base.html' %}
+
+{% block title %}Web Security Lab 难度设置 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>Web Security Lab —— 难度设置</h1>
+  <p>当前难度：<strong class="ok">{{ current_label }}</strong></p>
+  <div class="card-list">
+    {% for value, label in levels %}
+      <div class="card-item">
+        <span>{{ label }}</span>
+        <form method="post">
+          <input type="hidden" name="difficulty" value="{{ value }}">
+          <button type="submit" class="btn-small" {{ 'disabled' if value == current else '' }}>切换</button>
+        </form>
+      </div>
+    {% endfor %}
+  </div>
+  <p class="form-hint">Phase 1 预留：当前阶段仅提供难度配置与切换，不含任何漏洞场景。</p>
+{% endblock %}

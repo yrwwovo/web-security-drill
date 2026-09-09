@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+
+{% block title %}预约详情 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  {% set status_labels = {'pending': '待确认', 'booked': '已预约', 'cancelled': '已取消', 'completed': '已完成'} %}
+  {% set slot_labels = {'morning': '上午', 'afternoon': '下午'} %}
+  <p><a href="{{ url_for('patient.appointments') }}">&larr; 返回我的预约</a></p>
+
+  <div class="status-card">
+    <h1>预约详情</h1>
+    <table class="data-table">
+      <tbody>
+        <tr><th style="width:140px">就诊人</th><td>{{ appt.patient_name }}</td></tr>
+        <tr><th>就诊日期</th><td>{{ appt.work_date }} {{ slot_labels[appt.time_slot] }}</td></tr>
+        <tr><th>就诊医生</th><td>{{ appt.doctor_name }}（{{ appt.department_name }}）</td></tr>
+        <tr><th>医生工号</th><td>{{ appt.doctor_staff_no }}</td></tr>
+        <tr><th>状态</th><td><span class="status status-{{ appt.status }}">{{ status_labels[appt.status] }}</span></td></tr>
+        <tr><th>病情描述</th><td>{{ appt.note or '' }}</td></tr>
+        <tr><th>预约时间</th><td>{{ appt.created_at }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+{% endblock %}

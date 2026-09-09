@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+
+{% block title %}医生管理 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>医生管理</h1>
+  <p><a href="{{ url_for('admin.doctor_create') }}" class="btn-primary">新增医生</a></p>
+  <table class="data-table">
+    <thead>
+      <tr><th>ID</th><th>姓名</th><th>科室</th><th>职称</th><th>简介</th><th>操作</th></tr>
+    </thead>
+    <tbody>
+      {% for doctor in doctors %}
+        <tr>
+          <td>{{ doctor.id }}</td>
+          <td>{{ doctor.name }}</td>
+          <td>{{ doctor.department_name }}</td>
+          <td>{{ doctor.title }}</td>
+          <td>{{ doctor.bio or '' }}</td>
+          <td>
+            <a href="{{ url_for('admin.doctor_edit', doctor_id=doctor.id) }}" class="btn-small">编辑</a>
+            <form method="post" action="{{ url_for('admin.doctor_delete', doctor_id=doctor.id) }}" style="display:inline">
+              <button type="submit" class="btn-small btn-danger">删除</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}

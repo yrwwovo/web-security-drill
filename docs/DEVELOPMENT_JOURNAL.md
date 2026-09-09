@@ -1,0 +1,700 @@
+# MedSecure Development Journal
+
+本文件用于记录 MedSecure 从普通医院预约系统逐步发展为 Web 安全攻防演练平台过程中的重要功能实现、Debug、架构决策、测试问题及解决方案。
+
+定位：本文件不是 CHANGELOG，也不是文件修改列表，而是面向"问题 / 需求 → 分析 → 方案 → 实现 → 验证 → 收获"的工程决策与 Debug 过程记录，作为软件工程课程报告、项目答辩、PPT、项目总结与留学申请材料的原始素材。
+
+## 记录约定
+
+- 每条记录使用统一模板（类型 / 背景 / 问题 / 分析 / 实现方案 / 关键修改 / 验证 / 结果 / 工程意义 / 后续）
+- 中文为主，安全术语保留英文
+- 不夸张、不虚构；无法从仓库确定具体日期的条目，使用"Phase 1 / Phase 2.0 / Phase 2.2"等阶段标记代替日期
+- 不记录 typo、小 CSS 间距、无意义格式化、单纯 rename 等不影响设计的小改动；目标是"少而有价值"
+- 不记录真实密码、API Key 或个人敏感数据；Challenge 实验数据只描述设计，不罗列答案
+
+---
+
+## Phase 1 — 医院预约业务系统建立
+
+### 类型
+Feature / Architecture
+
+### 背景
+课程项目需要一个**正常运行**的医院/诊所在线预约业务系统作为红蓝攻防靶场的底座：正常业务保持安全，之后的安全 Challenge 只叠加在指定路径上。
+
+### 问题 / 需求
+实现 patient / doctor / admin 三角色系统、科室/医生/排班/预约全流程、管理员 CRUD，并保证环境可一键启动、一键还原。
+
+### 分析
+关键决策（当时面向后续安全教学目的的取舍）：
+
+1. **不用 ORM，用 PyMySQL + 手写 SQL**：安全课程需要 SQL 可见、可控，便于之后在指定函数中故意引入 SQLi；同时 `database/init.sql` 作为 schema 唯一来源，避免 ORM 模型与 init.sql 双轨漂移。
+2. **SQL 全部集中在 `app/models/`，路由层不写 SQL**：视图/数据访问分层，漏洞后续只落在指定模型函数中。
+3. **自定义 session + RBAC**：`app/auth.py` 用 session 存 user_id，`before_request` 钩子载入 `g.current_user`，`login_required` / `role_required` 装饰器做角色校验。
+4. **Docker Compose 拓扑**：db（named volume + healthcheck）→ web（depends_on healthy）；`down -v` 后 init.sql 自动重跑，实现靶场一键还原。
+
+### 实现方案
+- `create_app()` 应用工厂（`app/__init__.py`），配置全部来自环境变量（`app/config.py`）
+- `app/db.py`：每请求建立一条 MySQL 连接存于 Flask `g`，请求结束关闭；`query_all / query_one / execute` 助手
+- `app/models/`：user / department / doctor / schedule / appointment 各实体一个模块，全部参数化查询
+- 科室 15 个、医生 15 个、排班（每位医生未来 7 天 × 上下午、quota 20~30）、预约全流程
+- Dockerfile + docker-compose.yml + .env
+
+### 关键修改
+- 新增：`app/` 模块骨架、`database/init.sql`、`Dockerfile`、`docker-compose.yml`、`tests/`
+
+### 验证
+- pytest 覆盖注册/登录/登出、角色隔离、后台 CRUD、预约流程（容器内对真实 MySQL 执行）
+- `docker compose up --build` 后 http://localhost:5000 可访问
+
+### 结果
+Phase 1 业务系统完成，后续 Phase 2 的安全 Challenge 全部建立在此底座上。
+
+### 工程意义
+- Modular Design：视图层 / 数据访问层 / 配置层分离
+- Reproducible Environment：init.sql 单一数据来源 + Compose 一键重置
+- RBAC：权限校验集中在装饰器，后续 Challenge 权限边界可复用
+
+### 后续
+为 Challenge Framework、WAF 插槽等预留扩展点（见 docs/architecture.md）。
+
+---
+
+## Phase 1 — Debug：预约唯一约束与"取消后无法重新预约"
+
+### 类型
+Debug
+
+### 背景
+业务要求：同一患者对同一排班时段最多只能有一个**有效**预约；取消或完成后的历史记录应当保留（用于就诊记录）。
+
+### 问题 / 需求
+最初的唯一约束直接建立在 `(patient_id, schedule_id)` 上。取消预约后记录仍保留（status='cancelled'），唯一约束依然生效，导致患者**取消后无法重新预约同一时段**。
+
+### 分析
+根因：需求表达的是"有效预约唯一"，而约束表达的是"历史唯一"，两者语义不一致。候选方案：
+
+1. 取消时物理删除记录——丢失就诊历史，不可接受
+2. 仅在应用层校验——存在并发竞态，违反数据库层兜底原则
+3. **Generated Column**：让唯一索引只作用于"有效状态"的行
+
+选择方案 3：利用 MySQL 唯一索引允许任意多个 NULL 的特性。
+
+### 实现方案
+在 `appointments` 表新增 STORED generated column：
+
+```sql
+active_schedule_id INT UNSIGNED GENERATED ALWAYS AS (
+  CASE WHEN status IN ('pending', 'booked') THEN schedule_id ELSE NULL END
+) STORED,
+UNIQUE KEY uk_appointments_patient_active (patient_id, active_schedule_id)
+```
+
+有效预约（pending/booked）时该列等于 schedule_id，受唯一约束保护；取消/完成后该列为 NULL，不参与唯一约束，历史记录可共存且不阻止重新预约。
+
+### 关键修改
+- `database/init.sql`：appointments 表结构
+
+### 验证
+- `test_book_cancel_rebook_flow`：预约 → 取消 → 再次预约同一排班成功
+- 数据库层唯一约束在并发场景下继续兜底（见下一条记录）
+
+### 结果
+问题解决：取消/完成后的历史记录保留，患者可重新预约同一时段；有效预约重复仍被数据库层拒绝。
+
+### 工程意义
+- 业务不变量编码进 schema：把"有效预约唯一"这条规则固化在数据库约束中，而不是只依赖应用代码
+- 应用层校验 + 数据库层约束双保险（Defense in Depth）
+
+### 后续
+与事务 + 行锁组合解决并发场景（见下条）。
+
+---
+
+## Phase 1 — 并发预约与事务号源控制
+
+### 类型
+Feature / Debug
+
+### 背景
+排班有 quota 上限，两个患者可能同时抢最后一个号源。"先检查再插入"（check-then-act）在并发下存在竞态。
+
+### 问题 / 需求
+需要保证：同一排班号源不超卖；同一患者重复预约被拦截。
+
+### 分析
+- 行级锁比表级锁粒度更细：事务内 `SELECT ... FOR UPDATE` 锁定排班行，对同一排班的"读号源-插入-加计数"被串行化
+- 唯一约束作为最后防线：即使应用逻辑存在竞态窗口，`IntegrityError` 仍会在数据库层拒绝重复有效预约
+
+### 实现方案
+- `create_appointment`：事务内 FOR UPDATE 锁排班行 → 校验重复预约 → 校验号源余额 → INSERT → booked_count+1 → commit；任何异常 rollback
+- `cancel_appointment` / `complete_appointment` / `delete_appointment` 同样事务化，取消/删除时返还号源
+- 路由层捕获两类异常：`ValueError`（业务错误，显示原因）、`pymysql.err.IntegrityError`（并发兜底，"您已预约过该时段"）
+
+### 关键修改
+- `app/models/appointment.py`：全部写操作事务化
+- `app/routes/patient.py`：book 路由的异常分类处理
+
+### 验证
+- `test_concurrent_booking_single_slot`：两个线程并发预约同一仅剩 1 个号源的排班，恰好一人成功、号源计数正确
+- `test_quota_full_rejected`：号源已满被拒绝
+
+### 结果
+并发预约安全：不超卖、不重复、计数一致。
+
+### 工程意义
+- Concurrency Control：事务 + 行锁 + 唯一约束三层保障
+- 锁粒度权衡：按排班行锁定而非全表锁定
+
+### 后续
+保持现有实现，不引入额外复杂度。
+
+---
+
+## Phase 1 — UI / Design System
+
+### 类型
+Feature / UI
+
+### 背景
+课程展示需要一套像样的医院风格界面，同时要体现"北京工商大学医院"的主题。
+
+### 问题 / 需求
+Light / Dark 双主题、统一视觉规范、导航/表格/状态 Badge、登录页布局、校徽品牌。
+
+### 分析
+主题切换用 `html[data-theme]` 属性 + CSS Variables 实现，避免两套 CSS 文件；用户选择持久化到 localStorage。
+
+### 实现方案
+- `app/static/css/style.css`：`:root` 定义浅色 token（`--bg / --text / --primary / --border / --radius` 等），`html[data-theme='dark']` 覆盖为深色 token（GitHub Dark 风格色板）
+- `app/templates/base.html`：主题切换按钮 + localStorage 读取/写入
+- 医院蓝主色（浅色 `#1f6feb`、深色 `#4493f8`）、卡片/表格/状态 Badge/表单统一组件风格
+- `app/templates/_logo.html` + `static/assets/btbu-emblem-blue.png`：北工商蓝色校徽品牌
+
+### 关键修改
+- `app/static/css/style.css`、`app/templates/base.html`、`_logo.html`、`btbu-emblem-blue.png`
+
+### 验证
+- 手工页面检查（两主题、各角色页面）
+- `test_pages.py` 公共页面渲染测试
+
+### 结果
+双主题 + 品牌化 UI 完成，所有角色页面风格统一。
+
+### 工程意义
+- Design Token 化（CSS Variables）：主题切换只改 token 不改组件
+- 可维护性：一套组件风格多处复用
+
+### 后续
+移动端适配、可访问性（对比度、键盘导航）可继续完善。
+
+---
+
+## Phase 1 — 医疗信息综合搜索
+
+### 类型
+Feature
+
+### 背景
+医院系统需要"综合搜索"能力：按医生、科室、疾病、症状查找信息。
+
+### 问题 / 需求
+多实体分组搜索；同时必须保持正常业务路径安全（后续 Challenge 不允许污染此入口）。
+
+### 分析
+四类实体的搜索 SQL 各自独立、全部参数化 LIKE + LIMIT，集中在 `app/models/search.py`。
+
+### 实现方案
+- `search_doctors / search_departments / search_diseases / search_symptoms` 四个查询函数 + `search_all` 分组聚合
+- 疾病词条 32 条、症状词条 22 条（课程仿真数据）
+- 首页顶部搜索框 + 结果页分组展示
+
+### 关键修改
+- `app/models/search.py`、`app/routes/search.py`、`app/templates/search/results.html`
+
+### 验证
+- `test_search.py` 11 项：医生/科室/疾病/症状查询、多组结果、无结果、特殊字符安全（`' OR '1'='1` 不产生注入行为）
+- 后续 Q04 新增"历史预约归档"独立入口，`test_main_search_still_safe` 持续保证主搜索不被污染
+
+### 结果
+正常业务搜索功能完成且保持参数化安全。
+
+### 工程意义
+- Separation of Concerns：正常业务入口与后续 Challenge 入口物理分离（不同路由、不同数据域）
+- 最小暴露面：每个查询独立、LIMIT 防大结果集
+
+### 后续
+搜索相关性排序、分页可继续完善（非优先项）。
+
+---
+
+## Phase 2.0 — Security Challenge Framework
+
+### 类型
+Feature / Architecture
+
+### 背景
+项目要在正常业务之上增加"隐藏的攻防演练层"，但必须先有框架，才能逐个放置漏洞。
+
+### 问题 / 需求
+需要：Challenge 元数据、提交/完成状态、管理员管理、答案验证、完成凭证，且红队视角不泄露解题信息。
+
+### 分析
+决策：**先做 Framework，再放漏洞**。框架先行保证每个 Challenge 的"定义/验证/展示/管理"四件事有统一机制，后续新增 Challenge 只需注册数据 + 指定漏洞代码路径 + Resolver。
+
+### 实现方案
+- 数据模型：`challenges`（title / description / difficulty / enabled / category / vulnerability_type / target_type / target_key / resolver_type / resolver_config / points）+ `challenge_submissions`（只记 result 与时间，**不记答案内容**）
+- 红队视图 `/challenge`：仅展示编号/标题/任务目标/难度/完成状态；不暴露漏洞类型、target_key、答案
+- 管理视图 `/admin/challenges`：完整元数据 + CRUD + 启用/禁用 + 提交记录，仅 admin
+- Resolver 抽象：`StaticAnswerResolver`（resolver_config 只存 sha256 哈希）+ 动态 Resolver 注册表（`app/challenges/registry.py`），验证链路统一为 `Challenge → Resolver → 当前数据 → 比对`
+- 完成凭证 `MS{...}` 服务端生成；玩家提交的是"利用漏洞获得的业务信息"，不是传统 FLAG{xxx}
+
+### 关键修改
+- `app/challenges/`（models / services / resolvers / registry）、`app/routes/challenge.py`、`app/routes/admin_challenge.py`
+- `database/init.sql`：challenges / challenge_submissions 表
+
+### 验证
+- `test_challenge.py` 12 项：需登录、仅展示启用项、disabled 404、页面零泄露、admin 权限、CRUD、提交记录、错误/正确答案行为
+
+### 结果
+Challenge Framework 就绪，Q01-Q06 随后按统一机制接入。
+
+### 工程意义
+- 插件式可扩展设计：新 Challenge = 数据行 + Resolver 注册，不改框架
+- 信息隐藏：答案只存哈希、页面零泄露断言进测试
+- 审计：提交记录不存答案内容，减少敏感信息残留
+
+### 后续
+排行榜/计分（框架已预留 completion 记录）。
+
+---
+
+## Phase 2.2 — Q01：遗忘的测试账户（Forgotten Test Account）
+
+### 类型
+Security Design
+
+### 背景
+攻击链需要一个低权限初始立足点（Initial Foothold），让红队从"游客"变成"普通患者"。
+
+### 问题 / 需求
+设计一道 Easy 题：通过信息收集获得一个普通 patient 账号，但不能附带任何特殊权限。
+
+### 分析
+- 漏洞类型：遗留开发工件信息泄露
+- 载体：`static/js/legacy_compat.js` 中的历史开发注释泄露 `test / test12345` 凭证
+- 边界：test 与普通 patient 权限完全一致，无特殊 role，无管理能力
+
+### 实现方案
+- 种子数据加入 test 患者账号（普通 patient role）
+- `app/static/js/legacy_compat.js` 保留"旧系统迁移遗留"的开发注释
+- 答案 = test 账户个人资料中的绑定邮箱（业务信息，静态 sha256 校验）
+- Challenge 页面本身不显示任何凭证
+
+### 关键修改
+- `database/init.sql`（test 种子用户）、`app/static/js/legacy_compat.js`
+
+### 验证
+- `test_challenge_q01.py` 6 项：test 可登录且权限与 patient 一致、凭证仅存在于 JS 工件、Challenge 页面无凭证泄露、完整解题流（发现→登录→读邮箱→提交）
+
+### 结果
+Q01 完成，为 Q03/Q04/Q05 提供 patient 立足点。
+
+### 工程意义
+- 攻击链编排：低权限立足点是后续水平/垂直攻击的起点
+- 敏感信息最小化：Challenge 只泄露一个普通账号，不涉及 admin
+
+### 后续
+无。
+
+---
+
+## Phase 2.2 — Q02：废弃的旧管理门户（Legacy Administration Portal）
+
+### 类型
+Security Design / Debug
+
+### 背景
+设计一道独立旁路 Challenge：模拟真实企业常见的"废弃系统没有下线"场景，考查信息收集与旧系统认证缺陷。
+
+### 问题 / 需求
+- 入口：robots.txt 泄露难猜的旧后台路径 `/old_-adm1n/`
+- 缺陷：旧系统登录后仅把 base64 编码的 `legacy_role`（guest）写入客户端 Cookie，无完整性保护；玩家伪造 `base64(admin)` 即可进入废弃页面读取 Legacy Migration Verification Code
+- **硬边界**：与真实 /admin 完全无关——不使用 Flask session、不连接业务数据库、不提供任何真实管理能力
+
+### 分析 / Debug：题目提示过明显
+初版旧登录页的 HTML 注释直接写明了认证机制（如 "legacy authentication compatibility retained for migration"、base64 编码方式、无完整性校验等），玩家查看源码即可"阅读理解"过关，题目失去信息收集价值。
+
+调整：删除登录页源码中**全部**直接解题提示（base64 / 完整性校验 / 修改 Cookie / 绕过 / legacy_role / migration 等字样），只保留"旧系统"的外观。玩家必须通过抓包观察 Set-Cookie、自行识别编码并伪造身份。
+
+### 实现方案
+- `app/routes/legacy.py`：Blueprint `/old_-adm1n`；`_legacy_role()` 读取并解码 Cookie，非法值一律回退 guest
+- `robots.txt` 只泄露旧路径，不出现真实 `/admin`
+- 答案 = Verification Code（静态 sha256 校验）
+
+### 关键修改
+- `app/routes/legacy.py`、`app/templates/legacy/*`、`app/routes/main.py`（robots.txt）
+
+### 验证
+- `test_challenge_q02.py` 11 项，其中 `test_legacy_page_no_solving_hints` 明确断言页面不含任何提示词；`test_legacy_portal_not_real_admin` 断言伪造 Cookie 不能访问真实 /admin
+
+### 结果
+Q02 完成：有信息收集、有认证缺陷利用、与真实管理后台严格隔离。
+
+### 工程意义
+- 难度设计：线索强度直接影响题目价值，过明显的提示等于废题
+- Legacy System 风险：废弃系统不下线/不隔离是真实世界的常见隐患
+
+### 后续
+无。
+
+---
+
+## Phase 2.2 — Q03：越权的预约详情（Appointment IDOR）
+
+### 类型
+Security Design
+
+### 背景
+以 test 患者身份考查水平越权：能否读到其他患者的预约信息。
+
+### 问题 / 需求
+`/patient/appointments/<id>` 详情接口只校验登录角色、不校验预约归属，test 可读取李明最近一次预约的医生工号。
+
+### 分析
+- 漏洞类型：水平越权（IDOR），**只读**
+- 严格边界：取消/修改他人预约的接口必须继续做 ownership 校验，不允许写操作、不允许垂直提权
+- 答案：医生工号（动态 Resolver `appointment_doctor_staff` 从当前数据库计算）
+
+### 实现方案
+- `app/models/appointment.py` 的 `get_appointment_detail` 刻意缺失归属校验（指定缺陷路径）
+- `app/routes/patient.py` 详情路由只做 login + role 校验
+- 取消接口保持 `cancel_appointment(appointment_id, patient_id)` 双参数校验
+
+### 关键修改
+- `app/models/appointment.py`、`app/routes/patient.py`
+
+### 验证
+- `test_challenge_q03.py` 8 项：IDOR 可读他人预约详情、`test_idor_is_read_only` 断言取消他人预约被拒且状态不变、Resolver 正确/错误答案、页面零泄露
+
+### 结果
+Q03 完成：存在真实的只读越权，写操作路径保持安全。
+
+### 工程意义
+- 漏洞面控制：只开放 READ 缺陷，写入路径维持正常校验
+- Challenge Isolation：一个漏洞只影响指定数据（李明预约），不扩散
+
+### 后续
+无。
+
+---
+
+## Phase 2.2 — Debug：Q03 Resolver 被误删并恢复
+
+### 类型
+Debug
+
+### 背景
+在 Q01-Q06 开发过程中，某次 Agent 协助开发时误删了 Q03 的动态 Resolver（`appointment_doctor_staff`）相关代码。
+
+### 问题 / 需求
+误删后 Q03 的答案验证链路断裂。
+
+### 分析
+`test_challenge_q03.py::test_resolver_dynamic` 立即失败——Resolver 注册表查不到该 resolver_type。自动化测试在第一时间暴露了问题。
+
+### 实现方案
+按原设计恢复 `AppointmentDoctorStaffResolver`（从当前数据库查询目标患者最近一次预约的就诊医生工号）并重新注册到 registry。
+
+### 关键修改
+- `app/challenges/resolvers.py`、`app/challenges/registry.py`（恢复，未改变设计）
+
+### 验证
+- 恢复后 `test_resolver_dynamic` 通过；全量 pytest 回归通过
+
+### 结果
+问题解决，Challenge 设计未受影响。
+
+### 工程意义
+- Regression Testing 的价值：破坏性修改被自动化测试第一时间捕获
+- 教训沉淀：对 Resolver / Registry / Challenge Framework 的修改坚持最小修改原则，先跑测试再改
+
+### 后续
+该事件促使在 AGENTS.md 中加入"未经授权不得重构 Challenge Framework / Resolver / Registry"的长期规则。
+
+---
+
+## Phase 2.2 — Q04：历史预约归档 SQL 注入 + 数据库级隔离
+
+### 类型
+Security Design
+
+### 背景
+Medium 难度题：给 patient 一个真实可利用的 SQL Injection，但必须证明"漏洞真实存在"与"影响范围受控"可以同时成立。
+
+### 问题 / 需求
+新增"历史预约归档查询"业务功能（patient 专属），其中只有 `doctor_name` 一个参数存在 SQL 字符串拼接，其余参数参数化；即使注入被完整利用，也不能读到主业务库。
+
+### 分析
+关键设计决策：**数据库级隔离**（Data Domain Isolation）。
+
+- 独立数据库 `challenge_q04`：只存放少量虚构 Challenge 数据
+- 独立最小权限用户 `q04_search_user`：仅 `GRANT SELECT ON challenge_q04.*`
+- 该连接与主库连接物理分离（`app/db_q04.py` 独立连接管理）
+- 因此 UNION 跨库读取 `medsecure.users` / challenges / 主业务表全部被 MySQL 权限拒绝
+
+### 实现方案
+- `app/challenges/q04_search.py`：`doctor_name` 为唯一拼接参数（注释明确标注），visit_date/status 参数化
+- `app/db_q04.py`：q04 专用连接（环境变量 Q04_DB_* 指向同实例）
+- `database/init.sql`：创建 challenge_q04 库、q04_search_user 及其 GRANT、虚构种子数据
+- 答案 = 虚构患者身份证后六位（动态 Resolver `q04_idcard` 从 q04 域读取）
+- 首页综合搜索保持完全独立、继续参数化
+
+### 关键修改
+- `app/challenges/q04_search.py`、`app/db_q04.py`、`app/routes/patient.py`（/patient/history）、`database/init.sql`、`docker-compose.yml`（Q04 环境变量）
+
+### 验证
+- `test_challenge_q04.py` 10 项：
+  - `test_q04_sqli_effective_on_designated_param`：`x' OR 1=1#` 绕过条件返回全部 8 条（注入真实有效）
+  - `test_other_params_parameterized`：visit_date/status 注入无效（保持参数化）
+  - `test_q04_sqli_cannot_read_main_db`：UNION 读 `medsecure.users` → 权限拒绝 → 页面提示查询失败、无数据泄露
+  - `test_q04_db_user_isolation_direct`：q04 连接直接查主库 → OperationalError(1044/1142/1143)
+  - `test_main_search_still_safe`：主搜索不受影响
+
+### 结果
+Q04 完成：SQLi 真实可打，但爆炸半径被数据库权限严格约束在 challenge_q04 虚构数据域内。
+
+### 工程意义
+本条目是本项目最重要的工程决策之一：
+
+- **漏洞真实性与隔离性并存**：不为了教学把漏洞做成"假漏洞"，也不让真漏洞打穿系统
+- Least Privilege：专用只读账号是权限最小化的直接应用
+- Defense in Depth：应用层缺陷（拼接）之上有数据库层权限兜底
+- 这也是真实世界"纵深防御"的直观教材：一层防护被突破，下一层继续生效
+
+### 后续
+q04 域数据与主库的访问边界已有测试固化，后续任何修改不得削弱该隔离。
+
+---
+
+## Phase 2.2 — Q05：医生账户接管（Doctor Account Takeover）
+
+### 类型
+Security Design
+
+### 背景
+Medium 难度题：patient → doctor 的垂直提权，考查密码重置/账户恢复流程的业务逻辑缺陷。
+
+### 问题 / 需求
+多步恢复流程（验证身份 → 设置新密码）中，"已验证账号"（session 记录）与"最终被重置账号"（表单字段）没有可靠绑定，玩家可修改隐藏 username 字段重置他人账号。
+
+### 分析
+缺陷本质：身份验证结果没有与重置目标绑定（Unbound Verified Identity）。同时必须设计**硬边界**，防止挑战失控：
+
+- admin 不允许在线重置
+- 非指定 Challenge 医生（doctor15 除外）不允许在线重置
+- 患者账号只能重置与已验证身份一致的账号
+- 不涉及数据库角色字段修改（不能直接 role=doctor）
+
+### 实现方案
+- `app/routes/recovery.py`：`start` 验证手机尾号并把已验证 username 存 session；`reset` 重置目标直接信任表单 username（指定缺陷），但目标账号命中硬边界规则时拒绝
+- 目标账号限定为专门准备的 Challenge 医生 doctor15
+- 答案 = doctor15 的医生工号（动态 Resolver `doctor_staff_no`）
+- 测试在验证完缺陷后恢复 doctor15 原密码
+
+### 关键修改
+- `app/routes/recovery.py`（新增）、`app/templates/recovery/*`、`database/init.sql`（doctor15）
+
+### 验证
+- `test_challenge_q05.py` 11 项：正常重置本人成功、admin 重置被拒、doctor1 重置被拒、其他患者重置被拒、doctor15 可被接管并登录医生工作台但无法进 /admin、Resolver 正确/错误答案
+
+### 结果
+Q05 完成：可接管指定 doctor15 获得 doctor 权限，admin 与其他正式医生不受影响。
+
+### 工程意义
+- Business Logic 漏洞教学：缺陷不在代码语法而在流程设计
+- 服务端状态绑定：修复方向是"已验证身份必须与重置目标绑定"（session 服务端状态 + 一次性 token）
+- 白名单式边界：用"仅允许指定账号"而不是"禁止列表"来约束爆炸半径
+
+### 后续
+无。
+
+---
+
+## Phase 2.2 — Q06：医生端内部文件暴露（Internal File Exposure）
+
+### 类型
+Security Design
+
+### 背景
+Medium 难度题：获得 doctor 权限后，考查医生后台文件下载接口的路径处理缺陷。
+
+### 问题 / 需求
+下载接口 `?file=` 只对 `../` 做**一次**弱清理，玩家可经 `../internal/migration_notice.txt` 读取本不应开放的内部文件；但必须通过明确的页面/公告线索（迁移公告）推断文件，而不是盲猜服务器路径。
+
+### 分析
+两层设计：
+
+1. **指定缺陷**：`filename.replace('../', '', 1)` 只移除第一次出现，可被单层 `../` 利用
+2. **沙箱硬边界**：最终路径经 `os.path.normpath` 后必须仍在 `/app/challenge_archive` 内（`target.startswith(base + os.sep)`），否则 404
+
+### 实现方案
+- `app/routes/doctor.py` 的 `report_download`：弱清理（缺陷）+ normpath 硬边界
+- `files/challenge_archive/`：`reports/`（可正常下载的报告）+ `internal/migration_notice.txt`（内部文件，含 Legacy Migration Batch 编号）
+- 医生工作台显示迁移公告线索
+- 答案 = 迁移批次编号（动态 Resolver `q06_batch_code` 读沙箱文件）
+- 沙箱文件通过 Dockerfile COPY 进镜像，与宿主机源码物理隔离
+
+### 关键修改
+- `app/routes/doctor.py`、`app/challenges/q06_archive.py`、`files/challenge_archive/*`、`Dockerfile`
+
+### 验证
+- `test_challenge_q06.py` 9 项：
+  - 正常报告可下载、`../internal/migration_notice.txt` 穿越成功
+  - `test_traversal_cannot_escape_sandbox`：`../../app/config.py`、`/etc/passwd`、编码穿越 `..%2F..%2F`、多层 `../../../` 等全部 404
+  - 游客/患者无权限；doctor15（Q05 接管产物）可用下载功能
+
+### 结果
+Q06 完成：文件读取缺陷真实存在且被限定在 Challenge 沙箱内，无法逃逸读取源码/.env/系统文件/宿主机。
+
+### 工程意义
+- Sandboxing：文件访问漏洞的爆炸半径用目录边界约束
+- 路径规范化防御：normpath 后前缀校验是路径穿越的标准防线
+- "线索驱动"而非"盲猜"：文件路径设计让解题有明确推理链，而不是扫描爆破
+
+### 后续
+沙箱边界测试已固化，任何修改不得扩大可读范围。
+
+---
+
+## Phase 2.2 — Q01-Q06 完整攻防链完成（MedSecure v1.0 Challenge Chain）
+
+### 类型
+Feature
+
+### 背景
+六个 Challenge 全部实现后，需要确认它们能串成一条完整的攻击链，而不是孤立题目。
+
+### 问题 / 需求
+构建"游客 → 立足点 → 水平 → 垂直 → 纵深"的渐进式攻击路径，并建立可重复验证的测试基线。
+
+### 实现方案
+攻击链设计：
+
+```text
+游客 → Q01（前端工件泄露）→ test patient 立足点
+  → Q03（IDOR 只读越权）→ 读取他人预约医生工号
+  → Q04（SQLi + 数据库隔离）→ 读取虚构归档数据
+  → Q05（恢复流程业务逻辑）→ 接管 doctor15 获 doctor 权限
+  → Q06（下载接口路径缺陷）→ 读取沙箱内迁移批次编号
+
+旁路独立题：Q02（robots.txt → Legacy Portal → Legacy Auth）
+```
+
+### 关键修改
+- 汇总阶段：无新功能代码，主要是测试固化与文档（docs/challenges.md 攻击路径总览、各题边界表）
+
+### 验证
+- 全量 pytest **93/93 通过**（正常业务回归 + Framework + Q01-Q06 + 各题边界 + 隔离测试）
+- 六题完整 HTTP 攻击链路手工逐项验证
+
+### 结果
+MedSecure v1.0 初版攻防链路完成，可视为项目的第一个完整里程碑。
+
+### 工程意义
+- 渐进式难度设计：Easy（信息收集/越权）→ Medium（注入/逻辑缺陷）
+- 攻击链编排：每题是下一题的前置（patient 立足点 → doctor 权限 → 文件访问）
+- 可重复验证基线：93/93 是后续一切修改的回归底线
+
+### 后续
+红队自动化攻击脚本、蓝队 WAF、攻防演示等（见 DEVELOPMENT_STATUS.md 后续计划）。
+
+---
+
+## 2026-09-09 — 测试污染开发数据库问题与测试环境隔离（Test Environment Isolation）
+
+### 类型
+Debug / Testing / Architecture
+
+### 背景
+pytest 直接连接开发/演示数据库运行。Challenge 测试属于**有状态、破坏性**安全测试：提交正确答案会写入 `challenge_submissions`，Q05 测试会重置 test / doctor15 密码，CRUD 测试会遗留记录。
+
+### 问题 / 需求
+现象（实测）：每跑一轮全量测试，`challenge_submissions` 增长约 16 条（某次从 32 涨到 64）；test / patient1 等账号被测试自动标记为"已完成"Challenge；doctor15 密码哈希被重新生成。每次演示前都必须 `docker compose down -v` 重置数据库。
+
+### 分析
+根因：Test Environment 与 Development / Demo Environment 没有隔离。测试代码本身"尽量自清理"的设计在破坏性安全测试面前不可靠——Q05 恢复密码后哈希仍然变化（新盐），提交记录无法回滚。候选方案：
+
+1. 测试后把真实库"删回去"——不可靠、有破坏风险，被否决
+2. **独立 Docker 测试栈 + 独立 MySQL 实例**：db-test 使用同一份 init.sql，schema 名不变（medsecure / challenge_q04），但与开发库物理隔离，测试结束整个栈销毁
+3. 防误跑保护：pytest 检测到自己在开发环境时 fail fast，杜绝"顺手跑一下又污染了"
+
+### 实现方案
+- `docker-compose.test.yml`（project `medsecure-test`）：`db-test`（mysql:8.0，独立 named volume，挂载同一份 init.sql，不暴露端口）+ `test-runner`（复用现有 Dockerfile 镜像，env 指向 db-test）
+- `tests/conftest.py` 新增 `pytest_sessionstart` 防误跑检查：`APP_ENV=test` + `TEST_DATABASE_ISOLATED=1` + `DB_HOST=db-test` 三者齐备才允许运行，否则在写库前 exit 1：
+  `Refusing to run destructive tests against development database.`
+- `scripts/test.ps1`：清理残留 → build → 启动 db-test 并等待 healthy → run pytest → try/finally 保证无论成败都销毁测试栈与数据卷 → 返回 pytest 原始 exit code；只操作 medsecure-test project，不触碰开发栈
+
+### 关键修改
+- 新增：`docker-compose.test.yml`、`scripts/test.ps1`
+- 修改：`tests/conftest.py`（防误跑保护）、`README.md` / `AGENTS.md` / `docs/DEVELOPMENT_STATUS.md`（测试方式说明）
+
+### 验证
+- 第一轮 `.\scripts\test.ps1`：`93 passed in 10.89s`，exit 0
+- 第二轮：`93 passed in 10.54s`，exit 0（可重复，每轮从干净 seed 开始）
+- 第三轮前后开发库逐项比对：challenge_submissions 行数、test/patient1 完成状态、doctor15 密码哈希、appointments 业务数据——全部一致
+- 开发容器内误跑 pytest：被保护拒绝，exit 1，未执行任何测试
+- Q04 隔离测试在 db-test 中原样通过（跨库读取仍被权限拒绝），Q06 逃逸测试不受影响
+
+### 结果
+问题解决：pytest 不再可能写入开发数据库；演示环境无需再因测试而重置。正常业务代码零改动。
+
+### 工程意义
+- Test Environment Isolation：测试环境与开发/演示环境的生命周期分离，是软件工程的基本实践；对安全靶场尤其重要，因为安全测试天然具有破坏性
+- Fail Fast 保护：把"误操作"从"事后发现污染"变成"事前拒绝执行"
+- 幂等可重复测试：每轮从相同种子开始，测试结果可对比、可审计
+- 自动化生命周期管理：脚本保证失败时也清理资源（try/finally）
+
+### 后续
+- 项目尚未初始化 git 版本控制，建议尽快建立基线（当前无法用 git diff 审计变更）
+- 若测试数量增长，可考虑 db-test 并行分片
+
+---
+
+## 近期 — Codex / Agent 开发环境问题（AI-Assisted Development Tooling）
+
+### 类型
+Tooling / Development Environment
+
+### 背景
+本项目大量借助 AI Agent（Codex / OpenCode）协作开发。实际开发过程中遇到若干 Windows 环境兼容问题。
+
+### 问题 / 需求
+在 Windows 主机上稳定运行 AI Agent 完成读代码、改代码、跑 Docker、跑测试的完整工作流。
+
+### 分析
+遇到的问题与尝试：
+
+1. Codex Desktop 的 Windows Sandbox 无法访问 Docker named pipe，导致 Agent 无法操作 Docker（起容器、跑测试）
+2. Codex Sandbox 的 read/patch 操作出现过 Setup refresh errors
+3. 切换到 OpenCode + PowerShell 环境后，Docker 与测试流程正常
+4. 后续计划尝试 Codex CLI / Terminal Agent 作为替代
+
+### 实现方案
+目前稳定的工作流：OpenCode + Windows PowerShell 5.1 + Docker Compose。注意 PowerShell 5.1 的兼容性细节（例如 .ps1 脚本需纯 ASCII 以避免 GBK 解析问题、原生命令 stderr 在严格错误策略下的处理）。
+
+### 关键修改
+- 无代码修改；沉淀为工作流经验
+
+### 验证
+- 在 OpenCode + PowerShell 环境下完成全量开发与 93/93 测试验证
+
+### 结果
+开发工作流稳定，Agent 可以独立完成"改代码 → 隔离测试 → 验证"闭环。
+
+### 工程意义
+- AI-assisted software development workflow 的真实案例（环境选型、工具链兼容性、人机协作边界）
+- 可作为留学申请/CV 中 AI 工程协作能力的素材
+
+### 后续
+评估 Codex CLI / Terminal Agent；总结 Agent 协作规范（已有 AGENTS.md）。

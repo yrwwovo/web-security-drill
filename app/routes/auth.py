@@ -1,0 +1,77 @@
+﻿"""注册 / 登录 / 登出。"""
+
+import re
+
+from flask import (Blueprint, flash, g, redirect, render_template, request,
+                   session, url_for)
+
+from app.models.user import create_user, get_user_by_username, verify_user
+
+auth_bp = Blueprint('auth', __name__)
+
+USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{3,20}$')
+
+
+@auth_bp.route('/register', methods=['GET', 'POST'])
+def register():
+    if g.current_user:
+        return redirect(url_for('main.index'))
+
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+        confirm = request.form.get('confirm', '')
+        name = request.form.get('name', '').strip()
+        gender = request.form.get('gender', '')
+        phone = request.form.get('phone', '').strip() or None
+        email = request.form.get('email', '').strip() or None
+
+        if not USERNAME_RE.fullmatch(username):
+            flash('用户名需为 3-20 位字母、数字或下划线', 'error')
+        elif len(password) < 6:
+            flash('密码长度至少 6 位', 'error')
+        elif password != confirm:
+            flash('两次输入的密码不一致', 'error')
+        elif not name:
+            flash('请填写姓名', 'error')
+        elif gender not in ('male', 'female'):
+            flash('请选择性别', 'error')
+        elif get_user_by_username(username):
+            flash('用户名已存在', 'error')
+        else:
+            create_user(username, password, role='patient', name=name,
+                        gender=gender, phone=phone, email=email)
+            flash('注册成功，请登录', 'success')
+            return redirect(url_for('auth.login'))
+
+    return render_template('auth/register.html')
+
+
+@auth_bp.route('/login', methods=['GET', 'POST'])
+def login():
+    if g.current_user:
+        return redirect(url_for('main.index'))
+
+    if request.method == 'POST':
+        username = request.form.get('username', '').strip()
+        password = request.form.get('password', '')
+        user = verify_user(username, password)
+        if user:
+            session.clear()
+            session['user_id'] = user['id']
+            flash('登录成功，欢迎 %s' % user['name'], 'success')
+            if user['role'] == 'patient':
+                return redirect(url_for('patient.profile'))
+            if user['role'] == 'doctor':
+                return redirect(url_for('doctor.dashboard'))
+            return redirect(url_for('main.index'))
+        flash('用户名或密码错误', 'error')
+
+    return render_template('auth/login.html')
+
+
+@auth_bp.route('/logout')
+def logout():
+    session.clear()
+    flash('已退出登录', 'success')
+    return redirect(url_for('main.index'))

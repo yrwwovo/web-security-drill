@@ -1,0 +1,68 @@
+# MedSecure 自动化测试专用 Compose（Test Environment Isolation）
+#
+# 独立测试栈：test-runner -> db-test
+#   - db-test：独立 MySQL 8 实例，使用同一份 database/init.sql 初始化，
+#     数据库名仍为 medsecure / challenge_q04，但与开发库物理隔离
+#   - test-runner：复用现有 Dockerfile 构建的应用镜像，环境变量指向 db-test
+#
+# 使用方式（唯一入口）：
+#   PowerShell:  .\scripts\test.ps1
+#
+# 注意：
+#   - 本文件只通过 scripts/test.ps1 使用，project name 固定为 medsecure-test
+#   - 不要用 docker compose -f docker-compose.test.yml up 长期运行测试栈
+#   - 测试结束后整个栈（含数据卷）会被销毁，下次运行从干净 seed 开始
+
+services:
+  db-test:
+    image: mysql:8.0
+    container_name: medsecure-test-db
+    restart: "no"
+    environment:
+      MYSQL_ROOT_PASSWORD: medsecure_test_root
+      MYSQL_DATABASE: medsecure
+      MYSQL_USER: medsecure
+      MYSQL_PASSWORD: medsecure_pass
+    volumes:
+      - medsecure_test_mysql_data:/var/lib/mysql
+      - ./database:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pmedsecure_test_root"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    # 测试数据库不暴露宿主机端口；仅 compose 内部网络可达
+
+  test-runner:
+    build: .
+    image: medsecure-test-runner
+    container_name: medsecure-test-runner
+    restart: "no"
+    environment:
+      # 测试环境标识（tests/conftest.py 防误跑保护会检查这三项）
+      APP_ENV: test
+      TEST_DATABASE_ISOLATED: "1"
+      # 主库指向独立 db-test 实例（schema 名仍为 medsecure）
+      DB_HOST: db-test
+      DB_PORT: "3306"
+      DB_USER: medsecure
+      DB_PASSWORD: medsecure_pass
+      DB_NAME: medsecure
+      # Q04 隔离数据域同样指向 db-test（安全模型原样复刻）
+      Q04_DB_HOST: db-test
+      Q04_DB_PORT: "3306"
+      Q04_DB_USER: q04_search_user
+      Q04_DB_PASSWORD: q04_search_pass
+      Q04_DB_NAME: challenge_q04
+      # 应用运行所需其余配置
+      SECRET_KEY: test-only-secret-key
+      LAB_DIFFICULTY: easy
+      CHALLENGE_ARCHIVE_DIR: /app/challenge_archive
+    command: ["python", "-m", "pytest", "tests/"]
+    depends_on:
+      db-test:
+        condition: service_healthy
+    # 测试容器不暴露端口
+
+volumes:
+  medsecure_test_mysql_data:

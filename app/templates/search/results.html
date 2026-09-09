@@ -1,0 +1,115 @@
+{% extends 'base.html' %}
+
+{% block title %}搜索 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>医疗信息搜索</h1>
+
+  <form class="search-box" action="{{ url_for('search.index') }}" method="get">
+    <input type="text" name="q" value="{{ q }}" placeholder="请输入医生 / 科室 / 疾病 / 症状" autofocus>
+    <button type="submit" class="btn-primary">搜索</button>
+  </form>
+
+  {% if q %}
+    {% set total = results.doctors|length + results.departments|length + results.diseases|length + results.symptoms|length %}
+    {% if total == 0 %}
+      <div class="status-card">
+        <p>未找到与「{{ q }}」相关的医生、科室、疾病或症状。</p>
+        <p class="form-hint">建议检查关键词，或尝试以下热门搜索：</p>
+        <p class="hot-keywords">
+          {% for kw in hot_keywords %}
+            <a href="{{ url_for('search.index', q=kw) }}">{{ kw }}</a>
+          {% endfor %}
+        </p>
+      </div>
+    {% else %}
+      <p class="form-hint">共找到 {{ total }} 条与「{{ q }}」相关的结果</p>
+
+      {% if results.diseases %}
+        <section class="status-card result-group">
+          <h2>疾病（{{ results.diseases|length }}）</h2>
+          <div class="card-list">
+            {% for item in results.diseases %}
+              <div class="card-item">
+                <div>
+                  <h3>{{ item.name }}</h3>
+                  <p>{{ item.intro }}</p>
+                </div>
+                {% if item.department_id %}
+                  <span class="badge">
+                    <a href="{{ url_for('main.department_detail', department_id=item.department_id) }}" style="color:inherit">推荐科室：{{ item.department_name }}</a>
+                  </span>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      {% if results.departments %}
+        <section class="status-card result-group">
+          <h2>科室（{{ results.departments|length }}）</h2>
+          <div class="card-list">
+            {% for item in results.departments %}
+              <a class="card-item" href="{{ url_for('main.department_detail', department_id=item.id) }}">
+                <div>
+                  <h3>{{ item.name }}</h3>
+                  <p>{{ item.description }}</p>
+                </div>
+                <span class="badge">{{ item.doctor_count }} 位医生</span>
+              </a>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      {% if results.doctors %}
+        <section class="status-card result-group">
+          <h2>医生（{{ results.doctors|length }}）</h2>
+          <div class="card-list">
+            {% for item in results.doctors %}
+              <a class="card-item" href="{{ url_for('main.doctor_detail', doctor_id=item.id) }}">
+                <div>
+                  <h3>{{ item.name }} <small class="muted">{{ item.title }}</small></h3>
+                  <p>{{ item.department_name }} · {{ item.bio }}</p>
+                </div>
+                <span class="badge">查看排班</span>
+              </a>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+
+      {% if results.symptoms %}
+        <section class="status-card result-group">
+          <h2>症状（{{ results.symptoms|length }}）</h2>
+          <div class="card-list">
+            {% for item in results.symptoms %}
+              <div class="card-item">
+                <div>
+                  <h3>{{ item.name }}</h3>
+                  <p>相关疾病：{{ item.related_diseases }}</p>
+                </div>
+                {% if item.department_id %}
+                  <span class="badge">
+                    <a href="{{ url_for('main.department_detail', department_id=item.department_id) }}" style="color:inherit">推荐科室：{{ item.department_name }}</a>
+                  </span>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      {% endif %}
+    {% endif %}
+  {% else %}
+    <div class="status-card">
+      <p>请输入关键词，支持搜索：医生、科室、疾病、症状。</p>
+      <p class="form-hint">热门搜索：</p>
+      <p class="hot-keywords">
+        {% for kw in hot_keywords %}
+          <a href="{{ url_for('search.index', q=kw) }}">{{ kw }}</a>
+        {% endfor %}
+      </p>
+    </div>
+  {% endif %}
+{% endblock %}

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+
+{% block title %}编辑科室 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>编辑科室 #{{ department.id }}</h1>
+  <form method="post" class="form-card">
+    <div class="form-row">
+      <label>科室名称</label>
+      <input type="text" name="name" value="{{ department.name }}" required>
+    </div>
+    <div class="form-row">
+      <label>科室简介</label>
+      <textarea name="description" rows="3">{{ department.description or '' }}</textarea>
+    </div>
+    <button type="submit" class="btn-primary">保存</button>
+    <a href="{{ url_for('admin.departments') }}" class="btn-small">返回</a>
+  </form>
+{% endblock %}

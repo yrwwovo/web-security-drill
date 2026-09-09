@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+
+{% block title %}历史预约查询 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>历史预约查询</h1>
+  <p class="form-hint">查询既往就诊归档记录（模拟数据）。</p>
+
+  <form method="get" action="{{ url_for('patient.history') }}" class="search-box">
+    <input type="text" name="doctor_name" value="{{ doctor_name }}" placeholder="医生姓名">
+    <input type="date" name="visit_date" value="{{ visit_date }}">
+    <select name="status">
+      <option value="">全部状态</option>
+      <option value="completed" {{ 'selected' if status == 'completed' else '' }}>已完成</option>
+      <option value="booked" {{ 'selected' if status == 'booked' else '' }}>已预约</option>
+      <option value="cancelled" {{ 'selected' if status == 'cancelled' else '' }}>已取消</option>
+    </select>
+    <button type="submit" class="btn-primary">查询</button>
+  </form>
+
+  {% if error %}
+    <div class="flash flash-error">{{ error }}</div>
+  {% endif %}
+
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th>就诊人</th><th>身份证号</th><th>内部账号</th><th>医生</th>
+        <th>医生工号</th><th>就诊日期</th><th>状态</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.patient_name }}</td>
+          <td>{{ row.id_card }}</td>
+          <td>{{ row.account_no }}</td>
+          <td>{{ row.doctor_name }}</td>
+          <td>{{ row.doctor_staff_no }}</td>
+          <td>{{ row.visit_date }}</td>
+          <td>{{ row.status }}</td>
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="muted">暂无符合条件的记录。</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+{% endblock %}
