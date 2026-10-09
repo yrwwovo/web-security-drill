@@ -1,4 +1,4 @@
-# MedSecure Phase 1 架构
+# MedSecure Phase 2.2 架构
 
 ## 1. 总体架构
 
@@ -26,20 +26,25 @@ D:\web-security-drill\
 │   ├── config.py               # 配置类，全部从环境变量读取
 │   ├── db.py                   # MySQL 连接管理（每请求一个连接）+ 查询助手
 │   ├── auth.py                 # login_required / role_required 装饰器、current_user
-│   ├── models/                 # 数据访问层（每实体一模块，纯函数 + 参数化 SQL）
+│   ├── models/                 # 正常业务数据访问层（纯函数 + 参数化 SQL）
 │   │   ├── __init__.py
 │   │   ├── user.py
 │   │   ├── department.py
 │   │   ├── doctor.py
 │   │   ├── schedule.py
 │   │   └── appointment.py
-│   ├── routes/                 # 蓝图：视图层，不直接写 SQL
+│   ├── challenges/             # Challenge Framework / Resolver / Registry 与指定查询
+│   ├── routes/                 # 正常业务、Challenge、Legacy、恢复流程等蓝图
 │   │   ├── __init__.py
 │   │   ├── auth.py             # 注册 / 登录 / 登出
 │   │   ├── main.py             # 首页 / 科室 / 医生（公开页）
 │   │   ├── patient.py          # 个人资料 / 预约
 │   │   ├── doctor.py           # 医生视图
-│   │   └── admin.py            # 管理后台
+│   │   ├── admin.py            # 真实系统管理后台（/system-admin）
+│   │   ├── admin_challenge.py  # Challenge 管理（/system-admin/challenges）
+│   │   ├── challenge.py        # Challenge 玩家面板（/admin）
+│   │   ├── legacy.py           # Q02 Legacy 模拟门户
+│   │   └── recovery.py         # 账户恢复与 Q05 指定路径
 │   ├── templates/
 │   │   ├── base.html
 │   │   ├── auth/               # login.html register.html
@@ -68,8 +73,9 @@ D:\web-security-drill\
 | `app/config.py` | 配置类（DB_HOST / DB_PORT / DB_USER / DB_PASSWORD / DB_NAME / SECRET_KEY），全部来自环境变量 |
 | `app/db.py` | 连接管理：每请求建立连接存于 Flask `g`，请求结束关闭；提供 query_all / query_one / execute 助手 |
 | `app/auth.py` | 会话登录态：`login_required`、`role_required` 装饰器，`current_user` |
-| `app/models/` | 数据访问层：所有 SQL 集中于此，Phase 1 全部参数化查询 |
-| `app/routes/` | 视图层：解析请求、调用 models、渲染模板，不直接写 SQL |
+| `app/models/` | 正常业务数据访问层：SQL 集中于此并保持参数化 |
+| `app/challenges/` | Challenge Framework、Resolver、Registry，以及 Q04 指定的隔离查询 |
+| `app/routes/` | 视图层：解析请求、调用数据访问层并渲染模板；不直接写 SQL |
 
 ## 4. 数据库访问策略
 
@@ -134,11 +140,10 @@ handler = scenarios[get_difficulty()]
 双层结构：第一层为正常医院预约系统，第二层为隐藏的 Security Challenge 系统（路由存在但不出现在导航，红队通过信息收集发现）。
 
 - 模块：`app/challenges/`（models / resolvers / registry / services）
-- 红队视图：`app/routes/challenge.py`（`/challenge`、`/challenge/<id>`、`POST /challenge/<id>/submit`，仅展示编号/标题/任务目标/难度/完成状态）
-- 管理视图：`app/routes/admin_challenge.py`（`/admin/challenges`，仅 admin，完整元数据 + CRUD + 启用/禁用）
-- 答案验证链路：Challenge → Resolver（registry 按 resolver_type 分发）→ 期望答案 → 用户提交 → Correct/Incorrect；当前为 StaticAnswerResolver（答案以 sha256 哈希存 resolver_config），动态 Resolver 留待后续阶段
+- 红队视图：`app/routes/challenge.py`（`/admin`、`/admin/<id>`、`POST /admin/<id>/submit`，面板对匿名可见、仅展示编号/标题/任务目标/难度/完成状态，提交需登录；与真实管理后台分离）
+- 管理视图：`app/routes/admin_challenge.py`（`/system-admin/challenges`，仅 admin，完整元数据 + CRUD + 启用/禁用）
+- 答案验证链路：Challenge → Resolver（registry 按 resolver_type 分发）→ 期望答案 → 用户提交 → Correct/Incorrect；StaticAnswerResolver（答案以 sha256 哈希存 resolver_config）与动态 Resolver（数据库 / 沙箱文件）并存
 - 完成凭证：答对后由服务器端 `generate_completion_token()` 生成（Flag 规则后续设计）
 - 提交记录：`challenge_submissions` 只记 result，不记答案内容
 - 难度：Challenge 的 difficulty 属性，取值与现有 Difficulty 框架（easy/medium/insane）一致
 - 安全边界：Challenge 管理全部 admin 权限 + 参数化 SQL；"隐藏入口"是设计元素，不是认证绕过
-

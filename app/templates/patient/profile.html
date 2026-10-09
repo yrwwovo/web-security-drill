@@ -4,30 +4,16 @@
 
 {% block content %}
   <h1>个人资料</h1>
-  <form method="post" class="form-card">
-    <div class="form-row">
-      <label>用户名</label>
-      <span>{{ g.current_user.username }}</span>
-    </div>
-    <div class="form-row">
-      <label for="name">姓名</label>
-      <input type="text" id="name" name="name" value="{{ g.current_user.name }}" required>
-    </div>
-    <div class="form-row">
-      <label for="gender">性别</label>
-      <select id="gender" name="gender" required>
-        <option value="male" {{ 'selected' if g.current_user.gender == 'male' else '' }}>男</option>
-        <option value="female" {{ 'selected' if g.current_user.gender == 'female' else '' }}>女</option>
-      </select>
-    </div>
-    <div class="form-row">
-      <label for="phone">手机号</label>
-      <input type="text" id="phone" name="phone" value="{{ g.current_user.phone or '' }}">
-    </div>
-    <div class="form-row">
-      <label for="email">邮箱</label>
-      <input type="text" id="email" name="email" value="{{ g.current_user.email or '' }}">
-    </div>
-    <button type="submit" class="btn-primary">保存修改</button>
-  </form>
+  <div class="status-card">
+    <table class="data-table">
+      <tr><th>用户名</th><td>{{ g.current_user.username }}</td></tr>
+      <tr><th>姓名</th><td>{{ g.current_user.name }}</td></tr>
+      <tr><th>性别</th><td>{{ '男' if g.current_user.gender == 'male' else '女' if g.current_user.gender == 'female' else '—' }}</td></tr>
+      <tr><th>手机号</th><td>{{ g.current_user.phone or '—' }}</td></tr>
+      <tr><th>邮箱</th><td>{{ g.current_user.email or '—' }}</td></tr>
+    </table>
+    <p style="margin-top: 16px">
+      <a href="{{ url_for('patient.profile_edit') }}" class="btn-primary">修改资料</a>
+    </p>
+  </div>
 {% endblock %}

@@ -1,8 +1,8 @@
 # MedSecure 项目开发规则
 
-Web 安全攻防演练平台（课程题 4）—— 当前阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**（医院/诊所在线预约管理系统与教学 Challenge）。
+Web 安全攻防演练平台（课程题 4）—— 当前阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**（医院/诊所在线预约管理系统与教学 Challenge；v1.0 两轮黑盒验收修复已完成，2026-09-11）。
 
-正式 pytest 基线：**93/93 全部通过**（2026-09-09，现有本地 Docker 数据库状态下实测 `93 passed in 10.58s`）。Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；WAF / Blue Team / 自动化红队脚本 / 新 Challenge 尚未开始。
+正式 pytest 基线：**105/105 全部通过**（2026-09-18，独立测试栈复验；2026-09-11 曾连续两轮通过）。Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；WAF / Blue Team / 自动化红队脚本 / 新 Challenge 尚未开始。
 
 ## 项目结构
 
@@ -73,13 +73,14 @@ docker compose exec web sh
 10. **正常业务路径应保持安全，漏洞只存在于指定 Challenge 路径**；保留正常业务的参数化查询、身份认证、角色与操作归属校验。
 11. **测试隔离（Test Environment Isolation）**：pytest 只能通过 `.\scripts\test.ps1` 在独立测试栈（`docker-compose.test.yml`，project `medsecure-test`，db-test + test-runner）中运行；`tests/conftest.py` 的防误跑保护要求 `APP_ENV=test`、`TEST_DATABASE_ISOLATED=1`、`DB_HOST=db-test` 三者齐备。禁止在开发/演示环境运行 pytest、禁止为绕过保护修改环境标识检查、禁止用重置开发数据库代替测试隔离。
 12. **开发日志维护**：完成以下任一事项后，必须在 `docs/DEVELOPMENT_JOURNAL.md` 追加一条记录（统一模板：类型/背景/问题/分析/实现方案/关键修改/验证/结果/工程意义/后续）：新功能、新 Challenge、重要 Debug、架构修改、数据库修改、权限修改、测试架构修改、安全隔离修改、重要 UI 重构。不记录 typo、小 CSS 间距、无意义格式化、单纯 rename 等不影响设计的小改动；保持"少而有价值"。
+13. **路径约定（v1.0.x 起）**：`/admin` 是 Challenge 玩家面板（对匿名可见，提交需登录），不是真实管理后台；真实系统管理后台在 `/system-admin`（含 `/system-admin/challenges` Challenge 管理），必须保持 `role_required('admin')` 保护。不要把真实管理功能放到 `/admin` 下，也不要给玩家面板任何真实管理能力。
 
 ## Q01-Q06 关键边界（必须保持）
 
 | Challenge | 指定范围与边界 |
 | --- | --- |
 | Q01 | 遗留前端工件仅暴露教学 test 患者账号；其权限与普通 patient 一致，不涉及其他账号或提权。 |
-| Q02 | Legacy 门户仅为模拟页面，不使用 Flask session、不连接业务数据库、不提供真实管理能力；Legacy 身份不能访问真实 `/admin`。 |
+| Q02 | Legacy 门户仅为模拟页面，不使用 Flask session、不连接业务数据库、不提供真实管理能力；Legacy 身份不能访问真实管理后台 `/system-admin`。 |
 | Q03 | 指定预约详情读取存在水平越权；只读，不得允许取消、修改他人预约或垂直提权。 |
 | Q04 | 仅 `doctor_name` 为指定拼接参数，`visit_date` / `status` 保持参数化；使用独立 `challenge_q04` 数据库及只读 `q04_search_user`，不得读取主业务库或框架表。 |
 | Q05 | 仅指定 Challenge 医生 doctor15 可被跨账号重置；admin 与其他医生禁止在线重置；患者只能重置已验证身份对应账号，不修改角色字段。 |

@@ -12,6 +12,18 @@ auth_bp = Blueprint('auth', __name__)
 USERNAME_RE = re.compile(r'^[A-Za-z0-9_]{3,20}$')
 
 
+def _clear_session_keep_player():
+    """清空登录会话，但保留红队玩家稳定身份（challenge_player_id）。
+
+    玩家在攻击链中切换账号（patient → doctor）时，
+    Challenge 进度必须保持连续，不能因 session.clear() 丢失。
+    """
+    player_id = session.get('challenge_player_id')
+    session.clear()
+    if player_id:
+        session['challenge_player_id'] = player_id
+
+
 @auth_bp.route('/register', methods=['GET', 'POST'])
 def register():
     if g.current_user:
@@ -57,7 +69,7 @@ def login():
         password = request.form.get('password', '')
         user = verify_user(username, password)
         if user:
-            session.clear()
+            _clear_session_keep_player()
             session['user_id'] = user['id']
             flash('登录成功，欢迎 %s' % user['name'], 'success')
             if user['role'] == 'patient':
@@ -72,6 +84,6 @@ def login():
 
 @auth_bp.route('/logout')
 def logout():
-    session.clear()
+    _clear_session_keep_player()
     flash('已退出登录', 'success')
     return redirect(url_for('main.index'))

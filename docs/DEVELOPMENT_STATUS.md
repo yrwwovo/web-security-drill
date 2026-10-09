@@ -1,13 +1,13 @@
 # 开发状态记录（DEVELOPMENT STATUS）
 
-> 更新日期：2026-09-09
+> 更新日期：2026-09-18
 > 项目：MedSecure —— 北京工商大学医院预约管理系统（Web 安全攻防演练平台）
 
 ## 1. 当前版本
 
 - 版本阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**
-- 阶段完成记录：Phase 1 ✅；Phase 2.0 ✅；Phase 2.1 ✅；Phase 2.2 Q01-Q06 ✅。
-- 正式测试基线：pytest **93/93 ✅**（2026-09-09 接手实测，经用户确认为新正式基线）。
+- 阶段完成记录：Phase 1 ✅；Phase 2.0 ✅；Phase 2.1 ✅；Phase 2.2 Q01-Q06 ✅；v1.0 首次黑盒验收修复 ✅（2026-09-11）。
+- 正式测试基线：pytest **105/105 ✅**（2026-09-18 独立测试栈复验；2026-09-11 曾连续两轮通过）。
 - 分支/基线：本地 Docker 隔离环境（`D:\web-security-drill`）
 - 技术栈：Python Flask + MySQL 8 + Docker Compose
 - 一键启动：`docker compose up --build`
@@ -24,9 +24,9 @@
 - 难度分层框架（easy / medium / insane 配置与切换，`/lab/difficulty`）
 
 ### Phase 2.0（Security Challenge Framework）
-- challenges / challenge_submissions 数据模型
-- 隐藏入口 `/challenge`（红队视图，仅展示任务目标）
-- 管理后台 `/admin/challenges`（完整元数据 + CRUD + 启用/禁用 + 提交记录）
+- challenges / challenge_submissions 数据模型（进度按 `challenge_player_id`，账号仅作审计）
+- Challenge 面板 `/admin`（对匿名可见，仅展示任务目标；提交需登录；匿名访客阶段即建立 player 身份）
+- 真实管理后台 `/system-admin` + Challenge 管理 `/system-admin/challenges`（完整元数据 + CRUD + 启用/禁用 + 提交记录）
 - Answer Resolver 抽象与注册表（static / 动态数据库 / 沙箱文件）
 - 完成凭证 `MS{...}`（服务器端生成）
 
@@ -50,7 +50,7 @@
 ## 3. 关键安全边界
 
 - **Q01**：仅教学 test 患者账号的遗留工件信息泄露，无额外权限。
-- **Q02**：Legacy 模拟门户与真实 `/admin` 隔离，不使用 Flask session、不连接业务数据库、无真实管理能力。
+- **Q02**：Legacy 模拟门户与真实管理后台 `/system-admin` 隔离，不使用 Flask session、不连接业务数据库、无真实管理能力。
 - **Q03**：指定预约详情的水平越权限于读取；取消、修改他人预约仍被拒绝，无垂直提权。
 - **Q04**：独立数据库 `challenge_q04` + 最小权限只读用户 `q04_search_user`（仅 `SELECT challenge_q04.*`）；UNION 读主库/框架表被权限拒绝；唯一拼接参数为 doctor_name，其余参数参数化。
 - **Q05**：admin 与其他医生禁止在线重置；患者仅可重置与已验证身份一致的账号；仅指定 Challenge 医生 doctor15 可被接管；不涉及角色字段修改。
@@ -61,8 +61,8 @@
 
 ## 4. 测试状态
 
-- 正式 pytest 基线：**93/93 全部通过**。
-- 测试运行方式：**Test Environment Isolation**（2026-09-09 建立，唯一入口 `.\scripts\test.ps1`）
+- 正式 pytest 基线：**105/105 全部通过**（2026-09-18 独立测试栈复验；2026-09-11 连续两轮可重复）。
+- 测试运行方式：**Test Environment Isolation**（唯一入口 `.\scripts\test.ps1`）
 
   ```text
   正常开发/演示：docker compose up -d
@@ -78,10 +78,18 @@
     `Refusing to run destructive tests against development database.`
   - **禁止**再使用 `docker compose exec web python -m pytest tests/`（Challenge 测试为有状态/破坏性安全测试，会污染开发/演示数据库）
 
-- 最近实测（2026-09-09，独立测试栈）：
-  - 第一轮 `.\scripts\test.ps1`：`93 passed in 10.89s`（exit 0，测试栈自动销毁）
-  - 第二轮 `.\scripts\test.ps1`：`93 passed in 10.54s`（exit 0，重复可运行）
-  - 第三轮 `.\scripts\test.ps1`：`93 passed in 10.91s`；第三轮前后开发数据库状态逐项比对一致（challenge_submissions 行数、test/patient1 完成状态、doctor15 密码哈希、业务数据均未变化）
+- 最近实测（2026-09-11，独立测试栈，v1.0.x 第二轮黑盒验收修复后）：
+  - 第一轮 `.\scripts\test.ps1`：`105 passed in 13.28s`（exit 0，测试栈自动销毁）
+  - 第二轮 `.\scripts\test.ps1`：`105 passed in 13.65s`（exit 0，重复可运行）
+  - 较 100 基线新增/改造 5 项相关测试（面板匿名访问与 player 匿名建立、Profile 查看/编辑、历史预约边界、Q04 UNION 提取链、doctor 工作台工号展示）
+- 接手复验（2026-09-18）：`.\scripts\test.ps1`：`105 passed in 13.71s`（exit 0，测试栈容器、网络与数据卷均已清理）
+
+- v1.0.x 第二轮手工黑盒验收修复（2026-09-11，详见 DEVELOPMENT_JOURNAL.md）：
+  - Challenge 面板迁移至 `/admin`（匿名可见，提交需登录）；真实管理后台迁移至 `/system-admin`（`/system-admin/challenges` 为 Challenge 管理）
+  - 个人资料拆分为只读查看页 + 独立编辑页（`/patient/profile/edit`）
+  - 历史预约页初始不查询、只保留医生姓名条件、正常查询仅返回本人记录、页面只显示医生/日期/状态
+  - Q04：`x' OR 1=1#` 不再直接泄露目标数据；需 UNION 判断列数 → information_schema 发现表/字段 → 提取 id_card
+  - 医生工作台显示自己的工号（Q05 目标信息自然可见）
 
 - 覆盖范围：
   - 正常业务回归（预约/搜索/权限/后台 CRUD/并发）

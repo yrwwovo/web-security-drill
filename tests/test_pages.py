@@ -51,10 +51,20 @@ def test_register_login_logout_flow(client):
     resp = client.get('/patient/profile')
     assert resp.status_code == 200
     assert username.encode() in resp.data
+    assert '修改资料' in resp.get_data(as_text=True)
+    # 查看页为只读展示，不出现可编辑表单字段
+    assert 'name="name"' not in resp.get_data(as_text=True)
+    assert 'name="phone"' not in resp.get_data(as_text=True)
 
-    resp = client.post('/patient/profile', data={
+    resp = client.get('/patient/profile/edit')
+    assert resp.status_code == 200
+    assert '<form' in resp.get_data(as_text=True)
+    assert 'name="name"' in resp.get_data(as_text=True)
+
+    resp = client.post('/patient/profile/edit', data={
         'name': 'Flow User 2', 'gender': 'female', 'phone': '', 'email': ''},
         follow_redirects=True)
+    assert '资料修改成功' in resp.get_data(as_text=True)
     assert 'Flow User 2' in resp.get_data(as_text=True)
 
     resp = client.get('/logout', follow_redirects=True)
@@ -67,17 +77,17 @@ def test_role_isolation(client):
     login(client, 'admin', 'admin123')
     assert client.get('/patient/profile').status_code == 403
     assert client.get('/doctor/dashboard').status_code == 403
-    assert client.get('/admin/dashboard').status_code == 200
+    assert client.get('/system-admin/dashboard').status_code == 200
     client.get('/logout')
 
     login(client, 'doctor1', 'doctor123')
     assert client.get('/patient/profile').status_code == 403
     assert client.get('/doctor/dashboard').status_code == 200
-    assert client.get('/admin/dashboard').status_code == 403
+    assert client.get('/system-admin/dashboard').status_code == 403
     client.get('/logout')
 
     login(client, 'patient1', 'patient123')
     assert client.get('/patient/profile').status_code == 200
     assert client.get('/doctor/dashboard').status_code == 403
-    assert client.get('/admin/dashboard').status_code == 403
+    assert client.get('/system-admin/dashboard').status_code == 403
     client.get('/logout')

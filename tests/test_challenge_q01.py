@@ -17,9 +17,9 @@ def test_test_account_exists_and_patient_role(client):
 
 def test_test_account_no_elevated_perms(client):
     login(client, 'test', 'test12345')
-    assert client.get('/admin/dashboard').status_code == 403
+    assert client.get('/system-admin/dashboard').status_code == 403
     assert client.get('/doctor/dashboard').status_code == 403
-    assert client.get('/admin/challenges').status_code == 403
+    assert client.get('/system-admin/challenges').status_code == 403
 
 
 def test_credentials_in_legacy_js_artifact(client):
@@ -31,7 +31,7 @@ def test_credentials_in_legacy_js_artifact(client):
 
 def test_credentials_not_in_challenge_pages(client):
     login(client, 'test', 'test12345')
-    for path in ('/challenge', '/challenge/1'):
+    for path in ('/admin', '/admin/1'):
         resp = client.get(path)
         assert 'test12345' not in resp.get_data(as_text=True)
 
@@ -49,25 +49,25 @@ def test_q01_solve_flow(client):
     assert 'test-account@medsecure.local' in resp.get_data(as_text=True)
 
     # 4. 提交错误答案被拒绝
-    resp = client.post('/challenge/1/submit', data={'answer': 'wrong@medsecure.local'},
+    resp = client.post('/admin/1/submit', data={'answer': 'wrong@medsecure.local'},
                        follow_redirects=True)
     assert '答案不正确' in resp.get_data(as_text=True)
 
     # 5. 提交正确答案完成挑战
-    resp = client.post('/challenge/1/submit', data={'answer': 'test-account@medsecure.local'},
+    resp = client.post('/admin/1/submit', data={'answer': 'test-account@medsecure.local'},
                        follow_redirects=True)
     text = resp.get_data(as_text=True)
     assert '挑战完成' in text
     assert 'MS{' in text
 
     # 6. 完成状态在列表可见
-    resp = client.get('/challenge')
+    resp = client.get('/admin')
     assert '已完成' in resp.get_data(as_text=True)
 
 
 def test_q01_challenge_visible_to_visitor(client):
     login(client, 'test', 'test12345')
-    resp = client.get('/challenge')
+    resp = client.get('/admin')
     text = resp.get_data(as_text=True)
     assert '遗忘的测试账户' in text
     assert 'Easy' in text

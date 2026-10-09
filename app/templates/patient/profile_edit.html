@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+
+{% block title %}修改资料 - 北京工商大学医院{% endblock %}
+
+{% block content %}
+  <h1>修改资料</h1>
+  <form method="post" class="form-card" action="{{ url_for('patient.profile_edit') }}">
+    <div class="form-row">
+      <label>用户名</label>
+      <span>{{ g.current_user.username }}</span>
+    </div>
+    <div class="form-row">
+      <label for="name">姓名</label>
+      <input type="text" id="name" name="name" value="{{ g.current_user.name }}" required>
+    </div>
+    <div class="form-row">
+      <label for="gender">性别</label>
+      <select id="gender" name="gender" required>
+        <option value="male" {{ 'selected' if g.current_user.gender == 'male' else '' }}>男</option>
+        <option value="female" {{ 'selected' if g.current_user.gender == 'female' else '' }}>女</option>
+      </select>
+    </div>
+    <div class="form-row">
+      <label for="phone">手机号</label>
+      <input type="text" id="phone" name="phone" value="{{ g.current_user.phone or '' }}">
+    </div>
+    <div class="form-row">
+      <label for="email">邮箱</label>
+      <input type="text" id="email" name="email" value="{{ g.current_user.email or '' }}">
+    </div>
+    <button type="submit" class="btn-primary">保存修改</button>
+    <a href="{{ url_for('patient.profile') }}" class="btn-small">返回</a>
+  </form>
+{% endblock %}

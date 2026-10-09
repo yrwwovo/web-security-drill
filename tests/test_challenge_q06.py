@@ -77,10 +77,10 @@ def test_resolver_dynamic(app):
 
 def test_q06_solve_flow(client):
     login(client, 'test', 'test12345')
-    resp = client.post('/challenge/6/submit', data={'answer': 'wrong'},
+    resp = client.post('/admin/6/submit', data={'answer': 'wrong'},
                        follow_redirects=True)
     assert '答案不正确' in resp.get_data(as_text=True)
-    resp = client.post('/challenge/6/submit', data={'answer': ANSWER},
+    resp = client.post('/admin/6/submit', data={'answer': ANSWER},
                        follow_redirects=True)
     text = resp.get_data(as_text=True)
     assert '挑战完成' in text
@@ -89,7 +89,7 @@ def test_q06_solve_flow(client):
 
 def test_challenge_page_no_leak(client):
     login(client, 'test', 'test12345')
-    for path in ('/challenge', '/challenge/6'):
+    for path in ('/admin', '/admin/6'):
         text = client.get(path).get_data(as_text=True)
         assert ANSWER not in text
         assert 'Path Traversal' not in text

@@ -111,11 +111,14 @@
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
 | id | INT UNSIGNED PK AUTO_INCREMENT | |
-| user_id | INT UNSIGNED NOT NULL → users.id | 提交用户 |
+| challenge_player_id | VARCHAR(36) NOT NULL | 红队玩家稳定身份，与登录账号解耦 |
+| user_id | INT UNSIGNED NOT NULL → users.id | 提交时使用的账号，仅作审计 |
 | challenge_id | INT UNSIGNED NOT NULL → challenges.id | 挑战 |
 | submitted_at | TIMESTAMP | 提交时间 |
 | result | ENUM('correct','incorrect') | 结果（不记录答案内容） |
 | solved_at | TIMESTAMP NULL | 首次答对时间 |
+
+Challenge 完成状态按 `challenge_player_id` 归属；同一浏览器会话中的玩家切换 patient / doctor 账号后进度保持连续，`user_id` 不作为进度归属键。
 
 ## 3. 关系
 

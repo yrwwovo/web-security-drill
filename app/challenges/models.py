@@ -52,41 +52,48 @@ def set_challenge_enabled(challenge_id, enabled):
                    (enabled, challenge_id))
 
 
-def add_submission(user_id, challenge_id, result):
-    """记录一次提交结果（不记录答案内容本身）。"""
+def add_submission(player_id, user_id, challenge_id, result):
+    """记录一次提交（不记录答案内容本身）。
+
+    player_id：红队玩家稳定身份；user_id：审计字段（当时使用的账号）。
+    """
     if result == 'correct':
         return execute(
-            'INSERT INTO challenge_submissions (user_id, challenge_id, result, solved_at) '
-            'VALUES (%s, %s, %s, NOW())',
-            (user_id, challenge_id, result))
+            'INSERT INTO challenge_submissions '
+            '(challenge_player_id, user_id, challenge_id, result, solved_at) '
+            'VALUES (%s, %s, %s, %s, NOW())',
+            (player_id, user_id, challenge_id, result))
     return execute(
-        'INSERT INTO challenge_submissions (user_id, challenge_id, result, solved_at) '
-        'VALUES (%s, %s, %s, NULL)',
-        (user_id, challenge_id, result))
+        'INSERT INTO challenge_submissions '
+        '(challenge_player_id, user_id, challenge_id, result, solved_at) '
+        'VALUES (%s, %s, %s, %s, NULL)',
+        (player_id, user_id, challenge_id, result))
 
 
-def is_solved(user_id, challenge_id):
+def is_solved(player_id, challenge_id):
     row = query_one(
         "SELECT id FROM challenge_submissions "
-        "WHERE user_id = %s AND challenge_id = %s AND result = 'correct' LIMIT 1",
-        (user_id, challenge_id))
+        "WHERE challenge_player_id = %s AND challenge_id = %s "
+        "AND result = 'correct' LIMIT 1",
+        (player_id, challenge_id))
     return row is not None
 
 
-def count_attempts(user_id, challenge_id):
+def count_attempts(player_id, challenge_id):
     row = query_one(
         'SELECT COUNT(*) AS c FROM challenge_submissions '
-        'WHERE user_id = %s AND challenge_id = %s',
-        (user_id, challenge_id))
+        'WHERE challenge_player_id = %s AND challenge_id = %s',
+        (player_id, challenge_id))
     return row['c']
 
 
-def get_latest_correct_submission(user_id, challenge_id):
+def get_latest_correct_submission(player_id, challenge_id):
     return query_one(
         "SELECT solved_at FROM challenge_submissions "
-        "WHERE user_id = %s AND challenge_id = %s AND result = 'correct' "
+        "WHERE challenge_player_id = %s AND challenge_id = %s "
+        "AND result = 'correct' "
         'ORDER BY id DESC LIMIT 1',
-        (user_id, challenge_id))
+        (player_id, challenge_id))
 
 
 def list_submissions_by_challenge(challenge_id):

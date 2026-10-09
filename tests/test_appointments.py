@@ -171,7 +171,7 @@ def test_doctor_complete_flow(app, client):
     client.get('/logout')
 
     login(client, 'admin', 'admin123')
-    resp = client.post('/admin/appointments/%d/delete' % new_id, data={},
+    resp = client.post('/system-admin/appointments/%d/delete' % new_id, data={},
                        follow_redirects=True)
     assert '预约已删除' in resp.get_data(as_text=True)
 

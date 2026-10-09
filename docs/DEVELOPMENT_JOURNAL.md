@@ -698,3 +698,129 @@ Tooling / Development Environment
 
 ### 后续
 评估 Codex CLI / Terminal Agent；总结 Agent 协作规范（已有 AGENTS.md）。
+
+---
+
+## 2026-09-11 — v1.0 首次黑盒验收修复（3 项）
+
+### 类型
+Debug / Security Design
+
+### 背景
+v1.0.0 基线建立后进行了首次完整黑盒渗透验收（不读源码、不读文档，只以红队视角使用系统）。验收发现 3 个影响 Challenge 质量与攻击链体验的问题。
+
+### 问题 / 需求
+
+1. **Legacy Portal 登录失败提示泄露机制**：`/old_-adm1n` 输入任意凭据后页面显示"当前身份：guest（无管理权限）"。这不符合正常登录体验，且过早暗示玩家"系统按 Cookie 中的角色区分身份"，削弱 Q02 的信息收集与认证机制分析价值。
+2. **Q04 正常页面直接泄露身份证**：历史预约归档查询页在正常查询时直接显示"身份证号 / 内部账号 / 医生工号"列。Q04 设计目标是身份证后六位必须通过 SQL Injection 才能获得，正常页面直出使 Challenge 失效。
+3. **切换账号后 Challenge 进度丢失**：completion/submission 进度绑定 user_id。攻击链设计是 test 完成 Q01/Q03/Q04/Q05 → 接管 doctor15 → 退出 test 登录 doctor15 继续 Q06；但进度按账号存储，切换账号后之前完成的题目全部显示"未完成"，与"一个红队玩家贯穿攻击链"的设计冲突。
+
+### 分析
+
+1. 根因：旧登录页把"当前身份"当作普通提示显示，而该信息本质上是解题关键线索（Cookie 编码角色）。修复方向：登录失败只给通用提示，机制本身（POST 始终 Set-Cookie `legacy_role=guest`、无完整性保护）完全不动。
+2. 根因：查询结果渲染层把 q04 数据域的敏感列直接输出。修复方向：渲染层隐藏敏感列；SQL 查询与数据域不动。玩家仍可通过注入获得目标数据——WHERE 拼接点虽不能改 SELECT 列表，但可 UNION 注入，把 `id_card` 投射到可见列（如"就诊人"列），从而保持"漏洞真实可利用"。
+3. 根因：把"系统登录账号"（user_id）误当成了"红队玩家身份"。两者语义不同：攻击过程中账号会变（patient → doctor），玩家不变。修复方向：引入稳定的 Challenge Player Identity，与账号解耦。
+
+### 实现方案
+
+1. `legacy.py` 的 POST 登录重定向改为 `status=failed`；`legacy/login.html` 只显示"用户名或密码错误"，删除全部身份/角色显示。Cookie 机制、路径、robots.txt、Verification Code、与真实 /admin 的隔离全部不变。
+2. `patient/history.html` 表格只保留"就诊人 / 医生 / 就诊日期 / 状态"四个业务列，移除身份证号、内部账号、医生工号列。`q04_search.py` 查询与 challenge_q04 / q04_search_user 隔离模型不变。
+3. **Challenge Player Identity**：
+   - `challenge_submissions` 新增 `challenge_player_id VARCHAR(36)` 列（+ 组合索引），`user_id` 保留为审计字段
+   - `services.get_challenge_player_id()`：玩家首次进入 Challenge 系统时生成 UUID 存服务端 session
+   - 登录/登出的 `session.clear()` 改为保留 `challenge_player_id`（`_clear_session_keep_player`）
+   - `is_solved / count_attempts / get_latest_correct_submission` 全部按 `player_id + challenge_id` 查询；`add_submission` 同时记录 player_id（进度）与 user_id（审计）
+   - 完成凭证 `generate_completion_token(challenge_id, player_id)` 也绑定玩家
+
+### 关键修改
+- `app/routes/legacy.py`、`app/templates/legacy/login.html`
+- `app/templates/patient/history.html`
+- `app/challenges/services.py`、`app/challenges/models.py`、`app/routes/challenge.py`、`app/routes/auth.py`
+- `database/init.sql`（challenge_submissions 表结构）
+- 测试：`tests/test_challenge_q02.py`、`tests/test_challenge_q04.py` 更新，新增 `tests/test_challenge_player.py`
+
+### 验证
+- 独立测试栈（`.\scripts\test.ps1`）连续两轮：**100/100 PASS**（原 93 + 新增 7 项）
+  - Q02：错误凭据显示"用户名或密码错误"、页面无 guest/role/当前身份等提示、原完整攻击路径（伪造 Cookie → Verification Code）仍通过
+  - Q04：正常查询页面不含身份证/内部账号数据；普通查询无法得到答案；`x' OR 1=1#` 仍返回全部 8 条；UNION 注入可将 id_card 投射到可见列取得目标数据；q04_search_user 跨库读取仍被拒绝；主搜索保持安全
+  - Player Identity：同一 session 内 test 完成 Q01/Q03/Q04 → 接管 doctor15 → 切换账号后进度连续、Q06 未完成、完成 Q05/Q06 后全部正确；新 session 不继承进度；admin 新 session 无外来进度；审计记录仍含实际 user_id
+- 开发环境冒烟：重建后首页 200；旧登录页无 guest 泄露、失败提示正常；test 登录后 /patient/history 正常页无身份证数据
+
+### 结果
+三个验收问题全部修复；Q01-Q06 攻击路径保持原设计不变；正常业务不受影响（认证体系、admin 权限模型未动）。
+
+### 工程意义
+- 线索强度控制：页面文案本身就是 Challenge 的一部分，泄露机制等于废题
+- 数据暴露最小化：渲染层与数据层分离，正常路径只给合理业务字段，敏感字段留给攻击路径
+- **身份模型分离**（Challenge Player ≠ Current User）：这是本次最重要的抽象——攻击链中账号会变、玩家不变；进度绑定玩家、审计记录账号，两者各司其职
+- Union-based SQLi 的"投射"思路：WHERE 拼接点无法改 SELECT 列表时，UNION 注入仍可完成数据提取
+
+### 后续
+- 后续新增 Challenge 一律遵循"进度按 player、审计按 user"约定
+- 若引入排行榜/计分，计分归属应使用 challenge_player_id
+
+---
+
+## 2026-09-11 — v1.0.x 第二轮手工黑盒验收修复（5 项）
+
+### 类型
+Debug / Security Design / Feature
+
+### 背景
+第一轮修复完成后，进行了第二轮完整手工黑盒测试。此轮验收从"拟真感"和"利用深度"两个角度发现了 5 个问题：Challenge 入口不够自然、患者资料页不像正常系统、历史预约页默认泄露他人数据、Q04 注入难度过低、Q05 工号获取不自然。
+
+### 问题 / 需求
+
+1. **Challenge 面板入口与匿名访问**：入口是 `/challenge`，目录枚举时不会让人联想到"管理入口"；且要求登录才能看列表，攻击链从"访客"开始的设计不完整。
+2. **test 个人资料页不拟真**：登录后直接显示一堆可编辑 input，不像正常系统（正常系统是查看页 + 编辑入口）。
+3. **历史预约页默认泄露**：不搜索就直接显示全部模拟患者记录，前端直接泄露数据，与 Q04 "接口存在注入"的本意不符。
+4. **Q04 SQLi 难度过低**：`x' OR 1=1#` 直接 dump 全表并显示身份证列，Medium 题实际是 Easy。
+5. **Q05 工号获取不自然**：接管 doctor15 后工作台不显示工号，答案只能靠"工号=1000+医生编号"的旁路规律推断，不合理。
+
+### 分析
+
+1. 需求是"面板像管理入口 + 访客可看 + 玩家身份从访客阶段建立"，同时真实管理后台必须迁移且保持 admin 保护。三者可以同时满足：面板搬到 `/admin` 并去掉列表/详情的 login 限制（提交仍需登录），真实后台搬到 `/system-admin`。
+2. 查看/编辑拆分是常规 CRUD 交互：只读页展示 + "修改资料"按钮 → 独立编辑页 → 保存回跳。test 与普通 patient 走同一套逻辑。
+3. 初始不执行查询 + 只保留医生姓名一个条件 + 正常查询按"当前患者本人"做参数化归属过滤。
+4. 关键决策：**保留真实 SQLi，但把"可见列"与"数据列"分离**。查询固定 7 列（供 UNION 判断列数），页面只渲染医生/日期/状态三列；患者归属过滤参数化地追加在注入点之后。于是：
+   - `x' OR 1=1#` 能绕过归属（证明注入有效）但拿不到 id_card（隐藏列）
+   - 玩家必须 UNION 判断列数（可见第 4/6/7 列）→ 通过 `information_schema` 发现表/字段（MySQL 默认只向有权限的用户展示其可访问的对象，q04_search_user 恰好只能看到 challenge_q04 域，天然满足教学与隔离双重目标）→ 把 `id_card` 映射到可见列提取
+5. 医生工作台个人信息区直接显示数据库中的工号（`get_doctor_profile` LEFT JOIN doctor_staff）。
+
+### 实现方案
+- 路由：`challenge_bp` url_prefix 改为 `/admin`（index/detail 公开、submit 保留 login_required）；`admin_bp` → `/system-admin`；`admin_challenge_bp` → `/system-admin/challenges`；模板全部经 `url_for` 自动跟随
+- Profile：`/patient/profile` 只读展示（用户名/姓名/性别/手机号/邮箱 + "修改资料"按钮），新增 `/patient/profile/edit`（GET 表单 + POST 保存后 flash"资料修改成功"并回查看页）
+- 历史预约：路由只读 doctor_name，`search_records(doctor_name, patient_name)` 恒追加参数化 `AND patient_name = %s`；模板删除日期/状态筛选，初始显示"请输入医生姓名查询历史预约"，表格只渲染 医生/就诊日期/状态
+- 医生工作台：`get_doctor_profile` 增加 `ds.staff_no`，模板显示"医生工号"
+- 测试全面更新 + 新增（详见验证）
+
+### 关键修改
+- `app/routes/challenge.py`、`app/routes/admin.py`、`app/routes/admin_challenge.py`
+- `app/routes/patient.py`、`app/templates/patient/profile.html`（重写）、`app/templates/patient/profile_edit.html`（新增）
+- `app/challenges/q04_search.py`、`app/templates/patient/history.html`（重写）
+- `app/models/doctor.py`、`app/templates/doctor/dashboard.html`
+- 测试：`test_challenge*.py` 全套路径迁移；`test_challenge_q04.py` 重写（8 → 15 项）；`test_challenge_player.py` 增加匿名阶段连续性；`test_pages.py` 资料页断言；`test_challenge_q05.py` 增加工作台工号断言
+- 文档：README / AGENTS（新增路径约定规则）/ architecture / challenges / DEVELOPMENT_STATUS
+
+### 验证
+- 独立测试栈 `.\scripts\test.ps1` 连续两轮：**105/105 PASS**（13.28s / 13.65s）
+  - 面板：匿名 GET /admin 200 且显示挑战列表；匿名 POST submit 302；匿名访问 /system-admin 302；admin/doctor/patient 对 /system-admin 的权限矩阵不变
+  - player：匿名访问 /admin 即生成 challenge_player_id，登录/登出/换账号后保持不变；完整链 匿名→test→doctor15 进度连续
+  - Profile：查看页无表单字段、有修改按钮；编辑页有表单；保存后回查看页并提示成功
+  - 历史预约：初始空 + 提示语；只有医生姓名条件；正常查询只返回本人记录（test 无记录）；页面无身份证/内部账号/工号列
+  - SQLi：`x' OR 1=1#` 返回全部行但无目标数据；UNION 判列（7 列，可见 4/6/7）；information_schema 发现 search_records/id_card；UNION 提取 `110101199203154216`；主库跨库读取仍被拒
+  - Q05：doctor15 工作台显示"医生工号：BTBU-D-1015"
+- 开发环境重建后冒烟：匿名 /admin 200、匿名 /system-admin 302
+
+### 结果
+5 个问题全部修复；Q01-Q06 攻击路径与边界保持原设计；正常业务（认证、权限、业务 SQL）未动。
+
+### 工程意义
+- **信息呈现即安全边界**：同样一份数据，正常路径的渲染层只暴露业务必需字段，攻击路径才能看到隐藏列——数据暴露面控制从"数据层"下沉到"渲染层"
+- **真实 SQLi 与分步利用**：不削弱漏洞真实性，而是通过列可见性把"一步 dump"改造成"判列数 → 摸元数据 → 定点提取"的标准注入流程，教学价值与难度同步提升
+- **MySQL 权限模型的自然利用**：information_schema 对最小权限用户恰好只展示可访问对象，隔离测试天然成立
+- **面板与后台的命名分离**：/admin 是"蜜罐式"入口、/system-admin 才是真实后台——路径本身成为红队信息收集的教学元素
+
+### 后续
+- 若将来新增 Challenge，面板路由与匿名可见性保持现状
+- Q04 的 information_schema 可见性依赖 MySQL 默认行为，升级 MySQL 版本时需回归验证

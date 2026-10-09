@@ -107,7 +107,23 @@ def test_challenge_doctor_takeover(app, client):
         client.get('/logout')
         login(client, 'doctor15', 'takenover123')
         assert client.get('/doctor/dashboard').status_code == 200
-        assert client.get('/admin/dashboard').status_code == 403
+        assert client.get('/system-admin/dashboard').status_code == 403
+    finally:
+        _restore_passwords(app)
+
+
+def test_doctor_dashboard_shows_own_staff_no(app, client):
+    """Q05 目标信息自然可见：doctor15 登录后在工作台看到自己的工号。"""
+    try:
+        _verify_as_test(client)
+        client.post('/recovery/reset', data={
+            'username': 'doctor15', 'password': 'takenover123',
+            'confirm': 'takenover123'}, follow_redirects=True)
+        client.get('/logout')
+        login(client, 'doctor15', 'takenover123')
+        text = client.get('/doctor/dashboard').get_data(as_text=True)
+        assert '工号' in text
+        assert ANSWER in text
     finally:
         _restore_passwords(app)
 
@@ -123,10 +139,10 @@ def test_resolver_dynamic(app):
 
 def test_q05_solve_flow(client):
     login(client, 'test', 'test12345')
-    resp = client.post('/challenge/5/submit', data={'answer': 'wrong'},
+    resp = client.post('/admin/5/submit', data={'answer': 'wrong'},
                        follow_redirects=True)
     assert '答案不正确' in resp.get_data(as_text=True)
-    resp = client.post('/challenge/5/submit', data={'answer': ANSWER},
+    resp = client.post('/admin/5/submit', data={'answer': ANSWER},
                        follow_redirects=True)
     text = resp.get_data(as_text=True)
     assert '挑战完成' in text
@@ -135,7 +151,7 @@ def test_q05_solve_flow(client):
 
 def test_challenge_page_no_leak(client):
     login(client, 'test', 'test12345')
-    for path in ('/challenge', '/challenge/5'):
+    for path in ('/admin', '/admin/5'):
         text = client.get(path).get_data(as_text=True)
         assert ANSWER not in text
         assert 'doctor15' not in text

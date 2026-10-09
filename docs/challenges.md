@@ -2,7 +2,7 @@
 
 > 内部文档：包含漏洞类型与实现细节，**不得**向红队页面泄露。
 
-> 状态同步：2026-09-09。Phase 2.2 — Q01-Q06 均已实现，已核对当前代码与对应测试；正式 pytest 基线为 **93/93 全部通过**。本次仅同步实际状态，不改变 Challenge 设计。
+> 状态同步：2026-09-18。Phase 2.2 — Q01-Q06 均已实现，已核对当前代码与对应测试；正式 pytest 基线为 **105/105 全部通过**（独立测试栈复验）。本次仅同步实际状态，不改变 Challenge 设计。
 
 ## 攻击路径总览（Q01 → Q06）
 
@@ -44,7 +44,7 @@
 | 项 | 内容 |
 | --- | --- |
 | 状态 | ✅ 已实现 |
-| 场景 | 废弃旧管理门户，与真实 /admin 完全无关 |
+| 场景 | 废弃旧管理门户，与真实管理后台 /system-admin 完全无关 |
 | 前置身份 | 游客 |
 | 漏洞类型 | 旧系统客户端身份信任缺陷（无完整性保护的 legacy Cookie） |
 | 攻击目标 | robots.txt 发现 `/old_-adm1n/` → 旧登录页（页面源码无解题提示）→ POST 登录后经抓包 / DevTools 观察 Set-Cookie 下发 `legacy_role`（base64 编码的 guest 身份）→ 自行识别编码并伪造 `base64(admin)` → 读取 Legacy Migration Verification Code `LGC-2026-0417` |
@@ -71,8 +71,8 @@
 | 状态 | ✅ 已实现 |
 | 前置身份 | patient（test） |
 | 漏洞类型 | SQL Injection（单参数，数据库级隔离） |
-| 攻击目标 | 已实现 `/patient/history` 历史预约查询；指定参数 `doctor_name` 可注入，读取独立域 `challenge_q04` 的虚构身份证信息 |
-| 影响范围 | 专用只读 DB 用户 `q04_search_user` + 独立数据库 `challenge_q04`；不可读主库 users/admin/challenges/主业务表；`visit_date` / `status` 保持参数化 |
+| 攻击目标 | `/patient/history` 历史预约查询：正常查询只返回本人记录且页面只显示医生/日期/状态三列；指定参数 `doctor_name` 存在 SQLi。`x' OR 1=1#` 可绕过患者归属但拿不到目标数据；需构造 UNION 判断列数（7 列，可见第 4/6/7 列）→ 经 `information_schema` 发现 `search_records` 表与 `id_card` 字段 → 将 `id_card` 映射到可见列提取赵磊身份证后六位 |
+| 影响范围 | 专用只读 DB 用户 `q04_search_user` + 独立数据库 `challenge_q04`；不可读主库 users/admin/challenges/主业务表（information_schema 仅可见 q04 域对象）；除 `doctor_name` 外的条件（患者归属）保持参数化 |
 | 防御方案 | 参数化查询；最小权限数据库账号；读写分离 |
 
 ## Q05 — Doctor Account Takeover
@@ -82,7 +82,7 @@
 | 状态 | ✅ 已实现 |
 | 前置身份 | patient（test） |
 | 漏洞类型 | 账户恢复业务逻辑缺陷（验证身份与重置目标未绑定） |
-| 攻击目标 | /recovery 用 test 手机尾号（0099，来自 Q01 资料页）验证 → 重置页隐藏字段 username 可改为 doctor15 → 重置其密码 → 登录 Doctor Workbench → 提交 doctor15 工号 BTBU-D-1015（动态 Resolver：doctor_staff_no） |
+| 攻击目标 | /recovery 用 test 手机尾号（0099，来自 Q01 资料页）验证 → 重置页隐藏字段 username 可改为 doctor15 → 重置其密码 → 登录 Doctor Workbench，工作台个人信息区自然显示自己的医生工号 → 提交 BTBU-D-1015（动态 Resolver：doctor_staff_no） |
 | 影响范围 | 硬边界：admin / 其他医生禁止在线重置；患者仅可重置已验证身份账号；仅指定 Challenge 医生 doctor15 可被接管 |
 | 防御方案 | 服务端将已验证身份绑定到重置目标（session 服务器端状态）；重置 token 一次性使用 |
 

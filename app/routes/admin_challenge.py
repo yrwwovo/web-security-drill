@@ -9,7 +9,7 @@ from app.challenges.resolvers import make_static_config
 from app.security.difficulty import DIFFICULTIES, DIFFICULTY_LABELS
 
 admin_challenge_bp = Blueprint('admin_challenge', __name__,
-                               url_prefix='/admin/challenges')
+                               url_prefix='/system-admin/challenges')
 
 CATEGORIES = ['Web', 'Business Logic', 'Access Control', 'Client Side', 'Other']
 RESOLVER_TYPES = ['static', 'appointment_doctor_staff', 'q04_idcard',

@@ -150,16 +150,20 @@ CREATE TABLE challenges (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Challenge 提交/完成记录（不记录完整答案内容）
+-- challenge_player_id：红队玩家稳定身份（浏览器 session 级），与登录账号解耦；
+-- user_id：审计字段，记录"当时使用哪个账号完成该题"
 CREATE TABLE challenge_submissions (
-  id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id      INT UNSIGNED NOT NULL,
-  challenge_id INT UNSIGNED NOT NULL,
-  submitted_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  result       ENUM('correct','incorrect') NOT NULL,
-  solved_at    TIMESTAMP    NULL,
+  id                  INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  challenge_player_id VARCHAR(36)  NOT NULL DEFAULT '',
+  user_id             INT UNSIGNED NOT NULL,
+  challenge_id        INT UNSIGNED NOT NULL,
+  submitted_at        TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  result              ENUM('correct','incorrect') NOT NULL,
+  solved_at           TIMESTAMP    NULL,
   PRIMARY KEY (id),
   KEY idx_submissions_challenge (challenge_id),
   KEY idx_submissions_user (user_id),
+  KEY idx_submissions_player (challenge_player_id, challenge_id),
   CONSTRAINT fk_submissions_user      FOREIGN KEY (user_id)      REFERENCES users(id),
   CONSTRAINT fk_submissions_challenge FOREIGN KEY (challenge_id) REFERENCES challenges(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

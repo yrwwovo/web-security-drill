@@ -26,10 +26,11 @@ def get_doctor_by_user_id(user_id):
 def get_doctor_profile(user_id):
     return query_one(
         'SELECT d.id, d.title, d.bio, d.department_id, u.name, '
-        '       dep.name AS department_name '
+        '       dep.name AS department_name, ds.staff_no '
         'FROM doctors d '
         'JOIN users u ON u.id = d.user_id '
         'JOIN departments dep ON dep.id = d.department_id '
+        'LEFT JOIN doctor_staff ds ON ds.doctor_id = d.id '
         'WHERE d.user_id = %s',
         (user_id,))
 

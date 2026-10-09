@@ -19,26 +19,31 @@ patient_bp = Blueprint('patient', __name__, url_prefix='/patient')
 @login_required
 @role_required('patient')
 def profile():
+    """个人资料查看页：只读展示，不出现可编辑表单。"""
     return render_template('patient/profile.html')
 
 
-@patient_bp.route('/profile', methods=['POST'])
+@patient_bp.route('/profile/edit', methods=['GET', 'POST'])
 @login_required
 @role_required('patient')
 def profile_edit():
-    name = request.form.get('name', '').strip()
-    gender = request.form.get('gender', '')
-    phone = request.form.get('phone', '').strip() or None
-    email = request.form.get('email', '').strip() or None
+    """个人资料编辑页：独立的编辑表单，保存后回查看页。"""
+    if request.method == 'POST':
+        name = request.form.get('name', '').strip()
+        gender = request.form.get('gender', '')
+        phone = request.form.get('phone', '').strip() or None
+        email = request.form.get('email', '').strip() or None
 
-    if not name:
-        flash('姓名不能为空', 'error')
-    elif gender not in ('male', 'female'):
-        flash('请选择性别', 'error')
-    else:
-        update_user(g.current_user['id'], name, gender, phone, email)
-        flash('个人资料已更新', 'success')
-    return redirect(url_for('patient.profile'))
+        if not name:
+            flash('姓名不能为空', 'error')
+        elif gender not in ('male', 'female'):
+            flash('请选择性别', 'error')
+        else:
+            update_user(g.current_user['id'], name, gender, phone, email)
+            flash('资料修改成功', 'success')
+            return redirect(url_for('patient.profile'))
+
+    return render_template('patient/profile_edit.html')
 
 
 @patient_bp.route('/appointments')
@@ -69,23 +74,23 @@ def appointment_detail(appointment_id):
 def history():
     """历史预约归档查询（Q04 场景页面）。
 
-    数据来自隔离只读数据域；其中 doctor_name 为指定缺陷参数。
+    正常业务边界：只查询当前患者自己的记录，页面仅显示
+    医生 / 就诊日期 / 状态三个字段；初始状态不执行任何查询。
+    doctor_name 为指定缺陷参数（详见 app/challenges/q04_search.py）。
     """
     doctor_name = request.args.get('doctor_name', '').strip() or None
-    visit_date = request.args.get('visit_date', '').strip() or None
-    status = request.args.get('status', '').strip() or None
 
     rows = []
     error = None
-    try:
-        rows = search_records(doctor_name, visit_date, status)
-    except Exception:
-        error = '查询失败，请检查输入条件'
+    searched = doctor_name is not None
+    if searched:
+        try:
+            rows = search_records(doctor_name, g.current_user['name'])
+        except Exception:
+            error = '查询失败，请检查输入条件'
 
     return render_template('patient/history.html', rows=rows, error=error,
-                           doctor_name=doctor_name or '',
-                           visit_date=visit_date or '',
-                           status=status or '')
+                           doctor_name=doctor_name or '', searched=searched)
 
 
 @patient_bp.route('/book/<int:schedule_id>', methods=['GET', 'POST'])

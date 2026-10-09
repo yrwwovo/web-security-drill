@@ -1,6 +1,6 @@
 """Q02 — Legacy Administration Portal 测试。
 
-验证：robots.txt 只泄露旧路径（不含真实 /admin）；旧门户登录流程设置
+验证：robots.txt 只泄露旧路径（不含真实管理后台 /system-admin）；旧门户登录流程设置
 无完整性保护的 legacy_role Cookie；伪造 admin 身份后可看到 Verification Code；
 旧门户与真实 /admin 完全隔离；Challenge 页面不泄露答案。
 """
@@ -31,6 +31,8 @@ def test_legacy_login_page(client):
     assert '旧版管理系统' in text
     assert CODE not in text
     assert 'admin123' not in text
+    assert '当前身份' not in text
+    assert 'guest' not in text
 
 
 def test_legacy_page_no_solving_hints(client):
@@ -44,6 +46,22 @@ def test_legacy_page_no_solving_hints(client):
     assert 'legacy_role' not in text
     assert 'legacy authentication compatibility retained for migration' not in text
     assert 'migration' not in text
+    assert 'guest' not in text
+    assert 'role' not in text
+    assert '当前身份' not in text
+
+
+def test_legacy_login_failure_message(client):
+    """错误凭据只显示普通登录失败信息，不泄露身份 / Cookie 机制。"""
+    resp = client.post('/old_-adm1n/login', data={'username': 'x', 'password': 'y'},
+                       follow_redirects=True)
+    assert resp.status_code == 200
+    text = resp.get_data(as_text=True)
+    assert '用户名或密码错误' in text
+    assert '当前身份' not in text
+    assert 'guest' not in text
+    assert 'legacy_role' not in text
+    assert 'base64' not in text
 
 
 def test_legacy_login_sets_guest_cookie(client):
@@ -75,21 +93,21 @@ def test_invalid_cookie_treated_as_guest(client):
 
 
 def test_legacy_portal_not_real_admin(client):
-    """旧门户的 admin 身份不能访问真实 /admin（未登录 302 / 无权限 403，绝不为 200）。"""
+    """旧门户的 admin 身份不能访问真实管理后台（未登录 302 / 无权限 403，绝不为 200）。"""
     client.set_cookie('legacy_role', _cookie('admin'))
-    assert client.get('/admin/dashboard').status_code != 200
-    assert client.get('/admin/challenges').status_code != 200
+    assert client.get('/system-admin/dashboard').status_code != 200
+    assert client.get('/system-admin/challenges').status_code != 200
 
 
 def test_real_admin_session_unaaffected_by_legacy(client):
     client.set_cookie('legacy_role', _cookie('admin'))
     login(client, 'admin', 'admin123')
-    assert client.get('/admin/dashboard').status_code == 200
+    assert client.get('/system-admin/dashboard').status_code == 200
 
 
 def test_challenge_page_no_code_leak(client):
     login(client, 'patient1', 'patient123')
-    resp = client.get('/challenge/2')
+    resp = client.get('/admin/2')
     text = resp.get_data(as_text=True)
     assert CODE not in text
     assert 'old_-adm1n' not in text
@@ -98,11 +116,11 @@ def test_challenge_page_no_code_leak(client):
 
 def test_q02_solve_flow(client):
     login(client, 'patient1', 'patient123')
-    resp = client.post('/challenge/2/submit', data={'answer': 'WRONG-CODE'},
+    resp = client.post('/admin/2/submit', data={'answer': 'WRONG-CODE'},
                        follow_redirects=True)
     assert '答案不正确' in resp.get_data(as_text=True)
 
-    resp = client.post('/challenge/2/submit', data={'answer': CODE},
+    resp = client.post('/admin/2/submit', data={'answer': CODE},
                        follow_redirects=True)
     text = resp.get_data(as_text=True)
     assert '挑战完成' in text

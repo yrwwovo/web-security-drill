@@ -1,7 +1,7 @@
 """Legacy 旧版管理门户（Q02 模拟页面）。
 
-与真实 /admin 完全无关：不使用 Flask session、不连接业务数据库、
-不提供任何真实管理能力。旧系统"错误信任客户端身份状态"：
+与真实系统管理后台（/system-admin）完全无关：不使用 Flask session、
+不连接业务数据库、不提供任何真实管理能力。旧系统"错误信任客户端身份状态"：
 Cookie legacy_role = base64(role)，无完整性校验（Challenge 模拟缺陷）。
 """
 
@@ -35,8 +35,9 @@ def index():
 @legacy_bp.route('/login', methods=['POST'])
 def login():
     """旧系统登录：不校验任何真实凭证（系统已废弃），
-    只把"guest"身份写入客户端 Cookie，无服务端完整性保护。"""
-    resp = make_response(redirect(url_for('legacy.index', status='guest')))
+    只把"guest"身份写入客户端 Cookie，无服务端完整性保护。
+    页面始终提示普通登录失败信息，不暴露身份/Cookie 机制。"""
+    resp = make_response(redirect(url_for('legacy.index', status='failed')))
     resp.set_cookie(LEGACY_ROLE_COOKIE,
                     base64.b64encode(b'guest').decode('ascii'))
     return resp

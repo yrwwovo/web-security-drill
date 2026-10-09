@@ -17,7 +17,7 @@ from app.models.schedule import (create_schedule, delete_schedule,
 from app.models.user import (create_user, delete_user, get_user_by_id,
                              list_users, list_users_by_role, update_user)
 
-admin_bp = Blueprint('admin', __name__, url_prefix='/admin')
+admin_bp = Blueprint('admin', __name__, url_prefix='/system-admin')
 
 ROLE_LABELS = {'patient': '患者', 'doctor': '医生', 'admin': '管理员'}
 
