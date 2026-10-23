@@ -2,7 +2,7 @@
 
 Web 安全攻防演练平台（课程题 4）—— 当前阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**（医院/诊所在线预约管理系统与教学 Challenge；v1.0 两轮黑盒验收修复已完成，2026-09-11）。
 
-正式 pytest 基线：**105/105 全部通过**（2026-09-18，独立测试栈复验；2026-09-11 曾连续两轮通过）。Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；WAF / Blue Team / 自动化红队脚本 / 新 Challenge 尚未开始。
+正式 pytest 基线：**105/105 全部通过**（2026-10-23，独立测试栈复验，13.28 秒；历史复验记录见开发状态文档）。Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；RedTeamAgent、蜜罐式部署与旁路检测尚未开始。最新规划依据为 `deliverables/MedSecure项目计划书_v1.2.0.docx`，摘要与分工见 `docs/project_plan.md`。计划同步不代表已进入后续开发阶段。
 
 ## 项目结构
 
@@ -10,7 +10,7 @@ Web 安全攻防演练平台（课程题 4）—— 当前阶段：**Phase 2.2 �
 D:\web-security-drill\
 ├── README.md                  # 项目说明、快速开始、默认账号
 ├── Dockerfile                 # web 镜像
-├── docker-compose.yml         # db + web（预留 waf service 位置）
+├── docker-compose.yml         # db + web（后续计划：全流量镜像与旁路检测）
 ├── .env / .env.example        # compose 变量
 ├── app/                       # Flask 应用
 │   ├── run.py                 # 入口
@@ -62,7 +62,7 @@ docker compose exec web sh
 ## 开发规则（必须遵守）
 
 1. **严格按 Phase 开发，不得擅自进入下一阶段。**
-2. 当前已完成 Q01-Q06；未经用户明确授权，不得新增 Challenge、漏洞场景、自动化红队脚本、WAF / Blue Team、恶意流量检测、攻防赛制、复杂日志或计分系统。
+2. 当前已完成 Q01-Q06；未经用户明确授权，不得启动 RedTeamAgent、蜜罐式部署、旁路检测或新增 Challenge、漏洞场景、攻防赛制、复杂日志、计分系统。后续路线为 AI Agent 编排与证据报告、全流量镜像和会话回放、只检测不拦截的旁路告警；不得按旧 WAF 路线引入真实拦截或 IP 封禁。
 3. 数据库 schema 唯一来源是 `database/init.sql`；不要依赖 Flask 启动时自动建表。
 4. 正常业务 SQL 集中在 `app/models/` 并使用参数化查询；Challenge 数据访问保持现有 `app/challenges/` 划分，路由层不直接写 SQL。唯一已指定的 SQL 拼接例外是 Q04 隔离查询的 `doctor_name` 参数，不得扩散到其他参数或正常业务。
 5. 每完成一个阶段先测试并汇报结果，不要一次性生成整个项目。

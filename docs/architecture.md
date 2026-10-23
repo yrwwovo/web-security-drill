@@ -1,5 +1,7 @@
 # MedSecure Phase 2.2 架构
 
+> 当前实现为 Phase 2.2。后续路线按项目计划书 v1.2.0 同步（2026-10-23），规划详见 [project_plan.md](project_plan.md)；RedTeamAgent、镜像、回放与旁路检测尚未实现。
+
 ## 1. 总体架构
 
 ```text
@@ -16,7 +18,7 @@ db 容器（MySQL 8）
 D:\web-security-drill\
 ├── README.md
 ├── Dockerfile                  # web 镜像构建
-├── docker-compose.yml          # db + web（预留 waf service 位置）
+├── docker-compose.yml          # db + web（后续计划：全流量镜像与旁路检测）
 ├── .env                        # compose 变量（DB 密码、SECRET_KEY 等）
 ├── .env.example                # 变量样例
 ├── .gitignore
@@ -49,20 +51,19 @@ D:\web-security-drill\
 │   │   ├── base.html
 │   │   ├── auth/               # login.html register.html
 │   │   ├── main/               # index.html departments.html department_detail.html doctors.html doctor_detail.html
-│   │   ├── patient/            # profile.html book.html appointments.html
+│   │   ├── patient/            # profile.html profile_edit.html history.html 等
 │   │   ├── doctor/             # dashboard.html schedule.html appointments.html
 │   │   └── admin/              # dashboard.html + 各实体列表 / 表单页
 │   └── static/
 │       ├── css/style.css
-│       └── js/main.js
+│       └── js/legacy_compat.js
 ├── database/
 │   └── init.sql                # schema + 种子数据（唯一数据来源，支持一键重置）
 ├── docs/
 │   ├── requirements.md
 │   ├── architecture.md
 │   └── database.md
-└── tests/
-    └── test_smoke.py           # 基本冒烟测试
+└── tests/                     # 业务、Challenge、安全边界与页面回归测试
 ```
 
 ## 3. Flask 模块划分
@@ -81,9 +82,9 @@ D:\web-security-drill\
 
 - **不使用 ORM**，使用 PyMySQL + 手写 SQL（Phase 1 全部参数化）
 - 原因：
-  1. 安全课程需要 SQL 可见、可控，便于后续在指定函数中故意引入 SQLi
+  1. 安全课程需要 SQL 可见、可控；Q04 指定拼接查询位于独立只读数据域，不影响正常业务
   2. `database/init.sql` 是 schema 唯一来源，避免 ORM 模型与 init.sql 双轨漂移
-- 所有 SQL 集中在 `app/models/`，路由层不接触 SQL 字符串
+- 正常业务 SQL 集中在 `app/models/` 并参数化；Challenge 数据访问位于 `app/challenges/`（Q04 经 `app/db_q04.py` 访问 `challenge_q04`），路由层不接触 SQL 字符串
 - 数据库访问集中管理、业务逻辑与页面分离、配置与代码分离
 
 ## 5. Docker 拓扑
@@ -102,17 +103,19 @@ services:
 
 - 网络：compose 默认网络
 - **重置机制**：`docker compose down -v`（删除 mysql_data 卷）→ 再 `up`，init.sql 自动重新执行，实现靶场一键还原
-- **未来 WAF 预留**：后续新增 waf service，将端口映射从 web 迁移到 waf（host → waf → web），应用代码不受影响；当前 compose 按可插入结构编写
+- **后续部署规划（未实现）**：按计划书 v1.2.0 采用蜜罐式部署、全流量镜像与旁路检测。演练请求继续到达靶场，流量副本用于识别、标注和回放；不再按旧 WAF 路线引入真实拦截或 IP 封禁。采集组件与镜像方式须在专项设计时确定，当前 Compose 仍仅包含 db / web。
 
 ## 6. 后续安全阶段扩展点
 
 | 扩展点 | 用途 |
 | --- | --- |
-| `app/models/` 各函数 | 针对指定功能引入故意漏洞（一处一漏洞，可单独演示与修复） |
-| `app/db.py` | 预留请求记录位置（后续记录攻击流量） |
-| compose 拓扑 | 插入 waf service |
-| `database/init.sql` | 重置即还原数据状态 |
-| `app/auth.py` | 后续攻防演示的权限相关点集中于此 |
+| 现有 HTTP 入口与会话 | RedTeamAgent 黑盒适配 Q01-Q06；限制目标主机/端口，记录证据，关键动作确认 |
+| compose 拓扑 | 规划隔离的蜜罐式部署、全流量镜像与会话回放，不改变攻击落地语义 |
+| 流量副本与检测规则 | 旁路识别 SQL 注入、密码爆破；只检测、不拦截，不封禁 IP |
+| `database/init.sql` | 保持唯一初始化来源，重置即还原数据状态 |
+| `scripts/test.ps1` | 独立测试栈验证，105 项基线不回退；新增模块另行补充测试 |
+
+这些扩展均为待开发计划，不授权扩大 Q01-Q06 边界或重构 Framework / Resolver / Registry。
 
 ## 7. 难度分层机制（Web Security Lab 预留）
 
@@ -126,14 +129,14 @@ services:
 - 切换方式：
   1. 环境变量：修改 `.env` 中 `LAB_DIFFICULTY` 后重启
   2. 运行时：访问 `/lab/difficulty` 页面切换，或 `POST /lab/difficulty`（JSON: `{"difficulty": "medium"}`）
-- 后续扩展：每个漏洞针对不同 difficulty 实现不同场景与防护强度：
+- 预留扩展示例（未接入现有 Challenge；不得据此擅自改变题目或防护边界）：
 
 ```python
 scenarios = {'easy': ..., 'medium': ..., 'insane': ...}
 handler = scenarios[get_difficulty()]
 ```
 
-- Phase 1 状态：仅预留配置与切换接口，**不含任何漏洞场景**；待用户系统完成后该接口将限制为 admin 访问
+- 当前实现：该模块仅包含配置与切换接口，未按 difficulty 改变 Q01-Q06 场景。`/lab/difficulty` 仍未限制 admin，路由保留权限收敛 TODO；不能将该接口描述为已受管理员保护。
 
 ## 8. Security Challenge Framework（Phase 2.0）
 

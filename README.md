@@ -6,9 +6,9 @@
 
 课程项目《题 4：Web 安全攻防演练平台》的红蓝攻防靶场底座：
 
-- 最终目标：红队攻击故意设计的 Web 漏洞，蓝队用自研流量检测 / WAF 检测、拦截攻击，限时攻防演示
+- 后续目标（计划书 v1.2.0）：接入 RedTeamAgent（AI Agent 驱动，与软件需求课程联动），自动复现 Q01-Q06 并生成证据报告；采用蜜罐式部署、全流量镜像与旁路检测，**只检测、不拦截、不封禁 IP**，支持会话回放与综合演示。
 - 当前阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**；已具备医院预约业务、Challenge 管理框架与六个教学场景。
-- 阶段状态：Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；v1.0 两轮黑盒验收修复已完成（2026-09-11）；正式 pytest 基线为 **105/105 全部通过**（2026-09-18 独立测试栈复验）。
+- 阶段状态：Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；v1.0 两轮黑盒验收修复已完成（2026-09-11）；正式 pytest 基线为 **105/105 全部通过**（2026-10-23 独立测试栈复验，13.28 秒）。
 
 > 教学项目：全部为模拟数据，不连接真实医疗服务，仅在本地 Docker 环境运行。
 
@@ -61,7 +61,17 @@ docker compose up --build
 
 Challenge 能力：任务面板入口 `/admin`（对匿名可见，仅展示编号/标题/任务目标/难度/完成状态；提交答案需登录）、真实系统管理后台 `/system-admin`（含 Challenge 管理 `/system-admin/challenges`，仅 admin）、答案 Resolver / Registry、完成凭证与提交记录，以及 Q01-Q06 六个教学场景。Challenge 进度按红队玩家身份（`challenge_player_id`）记录：从匿名访客阶段即建立，同一玩家在攻击链中切换账号（patient → doctor）后进度保持连续，`user_id` 仅作审计字段。个人资料页为只读展示 + 独立编辑页；历史预约页初始为空且正常查询只返回本人记录；Q05 接管的医生账号可在工作台自然看到自己的工号。正常业务路径应保持安全，故意漏洞仅限指定 Challenge 路径；真实管理员、Q04 独立只读数据域与 Q06 文件沙箱保持既定隔离边界。
 
-尚未开始：WAF / Blue Team、自动化红队脚本、新 Challenge、攻防赛制与扩展计分系统。
+尚未开始：RedTeamAgent 接入与自动编排、蜜罐式部署、全流量镜像与回放、旁路流量检测。新 Challenge 为可选进阶项，未经专项批准不新增；真实流量拦截、IP 封禁、复杂计分与排行榜不在当前计划范围内。
+
+## 最新项目计划
+
+当前计划版本为 **v1.2.0（2026-10-15，立项评审整改版）**，代码阶段仍为 Phase 2.2。
+
+- [最新版项目计划书 Word 原件](deliverables/MedSecure项目计划书_v1.2.0.docx)
+- [项目计划摘要、五人分工、最低验收线与进度](docs/project_plan.md)
+- [交付材料版本说明](deliverables/README.md)
+
+最低交付要求：AI 复现 Q01-Q06 完整攻击链并出报告；靶场全流量镜像与会话回放；SQL 注入与密码爆破旁路检测；独立测试栈 105 项基线不回退。以上为后续计划，尚未实现。
 
 ## 文档
 
@@ -70,6 +80,7 @@ Challenge 能力：任务面板入口 `/admin`（对匿名可见，仅展示编�
 | [docs/DEVELOPMENT_STATUS.md](docs/DEVELOPMENT_STATUS.md) | 当前阶段、正式测试基线与后续计划 |
 | [docs/challenges.md](docs/challenges.md) | Q01-Q06 实现状态与边界（仅开发者 / 管理员） |
 | [AGENTS.md](AGENTS.md) | Agent 开发约束与 Challenge 边界 |
-| [docs/requirements.md](docs/requirements.md) | 项目背景与 Phase 1 业务需求 |
+| [docs/project_plan.md](docs/project_plan.md) | v1.2.0 计划摘要、分工、验收线与里程碑 |
+| [docs/requirements.md](docs/requirements.md) | 项目背景、当前范围与 Phase 1 业务需求 |
 | [docs/architecture.md](docs/architecture.md) | 系统架构、Flask 模块划分、Docker 拓扑 |
 | [docs/database.md](docs/database.md) | 数据库表设计、关系、种子数据 |

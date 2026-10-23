@@ -43,8 +43,8 @@ services:
       db:
         condition: service_healthy
 
-  # 后续阶段：在此新增 waf service（host -> waf -> web），
-  # 届时将端口映射从 web 迁移到 waf，web 不再直接对宿主机暴露。
+  # 后续计划（v1.2.0，尚未实现）：蜜罐式部署、全流量镜像与会话回放。
+  # 检测组件仅消费流量副本，只检测、不拦截、不封禁 IP；采集方式另行设计。
 
 volumes:
   mysql_data:
