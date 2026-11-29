@@ -186,3 +186,6 @@
 - 演示前固定动作：`docker compose down -v` → `docker compose up -d --no-build` → 等
   web/db healthy → `docker exec medsecure-web python scripts/demo_rehearsal.py`，
   期望 `15 / 15 通过`。注意重播会清空挑战进度与预约记录，演示前重置、演示中不要重置。
+- 镜像包含自检脚本：`Dockerfile` 增加 `COPY scripts ./scripts`，因此 `docker exec` 可直接执行；
+  自检会写入一条演示预约与六条提交记录（绑定自检会话自己的 `challenge_player_id`），
+  不影响浏览器新会话的 0/6 进度，演示状态仍干净。
