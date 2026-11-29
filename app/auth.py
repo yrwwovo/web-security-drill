@@ -2,6 +2,8 @@
 
 - load_current_user：before_request 钩子，把 session 中的用户从数据库载入 g.current_user
 - login_required / role_required：视图装饰器
+
+越权拒绝时写入审计事件（SRS v1.1.0 G10-01：越权请求一律拒绝并记录审计）。
 """
 
 from functools import wraps
@@ -33,6 +35,8 @@ def role_required(*roles):
             if g.current_user is None:
                 return redirect(url_for('auth.login'))
             if g.current_user['role'] not in roles:
+                from app.audit import record
+                record('forbidden', required_roles=list(roles))
                 return '无权访问该页面', 403
             return view(*args, **kwargs)
         return wrapped

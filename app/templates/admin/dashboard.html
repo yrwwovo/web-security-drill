@@ -5,6 +5,9 @@
 {% block content %}
   <h1>管理后台</h1>
   <div class="card-list">
+    <a class="card-item" href="{{ url_for('alerts.index') }}">
+      <div><h3>旁路告警</h3><p>查看可疑搜索输入与短时登录失败告警</p></div>
+    </a>
     <a class="card-item" href="{{ url_for('admin.users') }}">
       <div><h3>用户管理</h3><p>共 {{ counts.users }} 个用户</p></div>
     </a>

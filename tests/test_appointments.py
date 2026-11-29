@@ -66,7 +66,9 @@ def test_book_cancel_rebook_flow(app, client):
 
     resp = client.post('/patient/book/%d' % schedule_id, data={'note': 'dup'},
                        follow_redirects=True)
-    assert '已预约过该时段' in resp.get_data(as_text=True)
+    # SRS v1.1.0 UC-03 异常流 a：重复提交按幂等处理，返回已存在的预约
+    assert '无需重复提交' in resp.get_data(as_text=True)
+    assert _cancel_forms_count(client) == before + 1, '重复提交不得新增预约记录'
 
     with app.app_context():
         from app.db import query_one
@@ -237,3 +239,30 @@ def test_concurrent_booking_single_slot(app):
         execute('UPDATE schedules SET quota = %s, booked_count = %s WHERE id = %s',
                 (original[0], original[1], schedule_id))
         execute('DELETE FROM users WHERE id IN (%s, %s)', (pa, pb))
+
+
+def test_expired_schedule_rejected(app, client):
+    """SRS v1.1.0 UC-03 异常流 e：过期排班不可预约，且不产生新记录。"""
+    login(client, 'patient1', 'patient123')
+    with app.app_context():
+        from app.db import query_one
+        row = query_one(
+            'SELECT id FROM schedules WHERE work_date < CURDATE() ORDER BY id LIMIT 1')
+        assert row, '种子数据应包含一条昨日排班'
+        schedule_id = row['id']
+        patient_id = query_one(
+            "SELECT id FROM users WHERE username = 'patient1'")['id']
+        before = query_one(
+            'SELECT COUNT(*) AS c FROM appointments WHERE patient_id = %s',
+            (patient_id,))['c']
+
+    resp = client.post('/patient/book/%d' % schedule_id, data={'note': 'expired'},
+                       follow_redirects=True)
+    assert '已过期' in resp.get_data(as_text=True)
+
+    with app.app_context():
+        from app.db import query_one
+        after = query_one(
+            'SELECT COUNT(*) AS c FROM appointments WHERE patient_id = %s',
+            (patient_id,))['c']
+    assert after == before, '过期排班不得产生预约记录'

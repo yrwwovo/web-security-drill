@@ -1,4 +1,9 @@
-"""预约数据访问（创建 / 取消在事务内维护号源计数）。"""
+"""预约数据访问（创建 / 取消在事务内维护号源计数）。
+
+SRS v1.1.0 UC-03 对齐点：
+- 异常流 e：过期排班（日期已过，或当日时段已结束）不可预约；
+- 异常流 a：重复提交按幂等处理，返回已存在的有效预约，不产生第二条记录。
+"""
 
 from app.db import get_db, query_all, query_one
 
@@ -15,28 +20,46 @@ _APPOINTMENT_SELECT = (
     'JOIN users p ON p.id = a.patient_id '
 )
 
+# 过期判定在数据库侧完成，避免应用与数据库时区/时钟不一致：
+# 日期早于今天，或当天但对应时段（上午 12:00 / 下午 18:00 前结束）已过。
+_SCHEDULE_LOCK_SELECT = (
+    'SELECT quota, booked_count, work_date, time_slot, '
+    '       CASE '
+    "           WHEN work_date < CURDATE() THEN 1 "
+    "           WHEN work_date = CURDATE() AND time_slot = 'morning' "
+    "                AND CURTIME() >= '12:00:00' THEN 1 "
+    "           WHEN work_date = CURDATE() AND time_slot = 'afternoon' "
+    "                AND CURTIME() >= '18:00:00' THEN 1 "
+    '           ELSE 0 END AS is_expired '
+    'FROM schedules WHERE id = %s FOR UPDATE'
+)
+
 
 def create_appointment(patient_id, schedule_id, note=None):
-    """事务：锁定排班行 → 校验号源 → 插入预约 → 号源 +1。
+    """事务：锁定排班行 → 过期判定 → 幂等判定 → 号源判定 → 插入预约 → 号源 +1。
 
-    失败（排班不存在 / 号源已满 / 已预约过）抛出 ValueError 并回滚。
+    返回 (appointment_id, created)：created=False 表示重复提交，返回的是既有有效预约。
+    失败（排班不存在 / 已过期 / 号源已满）抛出 ValueError 并回滚。
     """
     conn = get_db()
     cur = conn.cursor()
     try:
-        cur.execute(
-            'SELECT quota, booked_count FROM schedules WHERE id = %s FOR UPDATE',
-            (schedule_id,))
+        cur.execute(_SCHEDULE_LOCK_SELECT, (schedule_id,))
         sched = cur.fetchone()
         if not sched:
             raise ValueError('排班不存在')
+        if sched['is_expired']:
+            raise ValueError('该时段已过期，无法预约')
 
         cur.execute(
             "SELECT id FROM appointments WHERE patient_id = %s AND schedule_id = %s "
             "AND status IN ('pending', 'booked')",
             (patient_id, schedule_id))
-        if cur.fetchone():
-            raise ValueError('您已预约过该时段')
+        existing = cur.fetchone()
+        if existing:
+            # UC-03 异常流 a：幂等返回已存在的预约，不新增记录、不重复扣减号源
+            conn.rollback()
+            return existing['id'], False
 
         if sched['quota'] - sched['booked_count'] <= 0:
             raise ValueError('号源已满，请选择其他时段')
@@ -51,7 +74,7 @@ def create_appointment(patient_id, schedule_id, note=None):
             'UPDATE schedules SET booked_count = booked_count + 1 WHERE id = %s',
             (schedule_id,))
         conn.commit()
-        return appointment_id
+        return appointment_id, True
     except Exception:
         conn.rollback()
         raise
@@ -63,6 +86,7 @@ def cancel_appointment(appointment_id, patient_id):
     """事务：取消患者本人的已预约记录，并返还号源。
 
     预约不存在 / 非本人 / 状态不可取消时抛出 ValueError 并回滚。
+    同一预约仅首次取消生效（状态条件保证），不会重复返还号源。
     """
     conn = get_db()
     cur = conn.cursor()

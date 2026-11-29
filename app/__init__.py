@@ -39,6 +39,10 @@ def create_app():
     app.register_blueprint(search_bp)
     app.register_blueprint(lab_bp)
 
+    from app.routes import alerts, traffic
+    traffic.init_app(app)
+    alerts.init_app(app)
+
     @app.errorhandler(500)
     def internal_error(exc):
         return '服务器内部错误', 500

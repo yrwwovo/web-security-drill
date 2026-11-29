@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}我的流量 - 北京工商大学医院{% endblock %}
+{% block content %}
+<h1>我的流量</h1>
+<p>记录当前登录会话对首页、科室列表、医生列表和站内搜索的请求。普通搜索词仅在本人记录中显示。每次最长 5 分钟。</p>
+
+<form method="post" action="{{ url_for('traffic.index') }}">
+  <input type="hidden" name="token" value="{{ token }}">
+  <button class="btn-primary" type="submit" name="action" value="{{ 'stop' if active else 'start' }}">
+    {{ '停止记录' if active else '开始记录' }}
+  </button>
+  <a class="btn-outline" href="{{ url_for('traffic.index') }}">刷新记录</a>
+  <span role="status">{{ '记录中' if active else ('记录已结束' if has_recording else '未开始记录') }}</span>
+</form>
+<p>可以在其他标签页继续浏览：
+  <a href="{{ url_for('main.index') }}" target="_blank" rel="noopener">首页</a> ·
+  <a href="{{ url_for('main.departments') }}" target="_blank" rel="noopener">科室列表</a> ·
+  <a href="{{ url_for('main.doctors') }}" target="_blank" rel="noopener">医生列表</a>
+</p>
+
+<h2>流量概览</h2>
+<p>已保留 <strong id="traffic-count">{{ entries|length }}</strong> 条请求（最多保留最近 100 条）。</p>
+{% if entries %}
+<p>页面访问次数：
+  {% for route, count in routes %}<code>{{ route }}</code> {{ count }} 次{% if not loop.last %} · {% endif %}{% endfor %}
+</p>
+<h3>正常浏览流量密度</h3>
+<p>每 5 秒统计一次。低为 1 条，中为 2–3 条，高为 4 条及以上。已隐藏的搜索输入不参与分档。</p>
+{% if buckets %}
+<ul>
+  {% for seconds, count, level in buckets %}
+  <li>第 {{ seconds }}–{{ seconds + 5 }} 秒：{{ count }} 条 <strong>（{{ level }}）</strong></li>
+  {% endfor %}
+</ul>
+{% else %}
+<p>暂无可分档的正常浏览请求。</p>
+{% endif %}
+{% endif %}
+
+<h2>请求时间线</h2>
+{% if entries %}
+<table class="data-table">
+  <thead><tr><th scope="col">时间</th><th scope="col">方法</th><th scope="col">请求路径</th><th scope="col">请求内容</th><th scope="col">状态</th><th scope="col">耗时</th></tr></thead>
+  <tbody>
+  {% for _, timestamp, route, status, duration, detail in entries %}
+    <tr><td>{{ timestamp.strftime('%H:%M:%S.%f')[:-3] }}</td><td>GET</td><td><code>{{ route }}</code></td><td>{{ detail }}</td><td>{{ status }}</td><td>{{ duration }} ms</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>尚无请求。开始记录后，可以浏览指定页面并回来刷新记录。</p>
+{% endif %}
+{% endblock %}

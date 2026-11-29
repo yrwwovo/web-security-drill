@@ -1,4 +1,8 @@
-"""患者功能：个人资料、预约（查看 / 创建 / 取消）。"""
+"""患者功能：个人资料、预约（查看 / 创建 / 取消）。
+
+SRS v1.1.0 UC-03：创建预约支持幂等（重复提交返回已存在预约）；
+过期排班由数据访问层拒绝，视图统一转为 flash 提示。
+"""
 
 import pymysql
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
@@ -13,6 +17,8 @@ from app.models.schedule import get_schedule_detail
 from app.models.user import update_user
 
 patient_bp = Blueprint('patient', __name__, url_prefix='/patient')
+
+IDEMPOTENT_BOOK_MESSAGE = '该时段您已预约，已为您保留原预约（无需重复提交）'
 
 
 @patient_bp.route('/profile', methods=['GET'])
@@ -104,13 +110,20 @@ def book(schedule_id):
     if request.method == 'POST':
         note = request.form.get('note', '').strip() or None
         try:
-            create_appointment(g.current_user['id'], schedule_id, note)
-            flash('预约成功', 'success')
+            _appointment_id, created = create_appointment(
+                g.current_user['id'], schedule_id, note)
+            if created:
+                flash('预约成功', 'success')
+            else:
+                # UC-03 异常流 a：重复提交按幂等处理，返回已存在的预约
+                flash(IDEMPOTENT_BOOK_MESSAGE, 'success')
             return redirect(url_for('patient.appointments'))
         except ValueError as exc:
             flash(str(exc), 'error')
         except pymysql.err.IntegrityError:
-            flash('您已预约过该时段', 'error')
+            # 唯一约束兜底：并发下的重复提交同样按幂等处理
+            flash(IDEMPOTENT_BOOK_MESSAGE, 'success')
+            return redirect(url_for('patient.appointments'))
 
     return render_template('patient/book.html', schedule=schedule)
 

@@ -1,10 +1,15 @@
-﻿"""注册 / 登录 / 登出。"""
+"""注册 / 登录 / 登出。
+
+SRS v1.1.0 G10-01：注册接口只创建患者角色；请求中携带的角色字段一律忽略，
+并写入审计事件 role_field_ignored。
+"""
 
 import re
 
 from flask import (Blueprint, flash, g, redirect, render_template, request,
                    session, url_for)
 
+from app.audit import record
 from app.models.user import create_user, get_user_by_username, verify_user
 
 auth_bp = Blueprint('auth', __name__)
@@ -18,6 +23,8 @@ def _clear_session_keep_player():
     玩家在攻击链中切换账号（patient → doctor）时，
     Challenge 进度必须保持连续，不能因 session.clear() 丢失。
     """
+    from app.routes.traffic import discard_recording
+    discard_recording()
     player_id = session.get('challenge_player_id')
     session.clear()
     if player_id:
@@ -37,6 +44,8 @@ def register():
         gender = request.form.get('gender', '')
         phone = request.form.get('phone', '').strip() or None
         email = request.form.get('email', '').strip() or None
+        # G10-01：角色字段一律忽略；但只要携带了非 patient 的取值就留痕
+        claimed_role = (request.form.get('role') or '').strip().lower()
 
         if not USERNAME_RE.fullmatch(username):
             flash('用户名需为 3-20 位字母、数字或下划线', 'error')
@@ -51,8 +60,11 @@ def register():
         elif get_user_by_username(username):
             flash('用户名已存在', 'error')
         else:
-            create_user(username, password, role='patient', name=name,
-                        gender=gender, phone=phone, email=email)
+            user_id, _ = create_user(username, password, role='patient', name=name,
+                                     gender=gender, phone=phone, email=email)
+            if claimed_role and claimed_role != 'patient':
+                record('role_field_ignored', claimed_role=claimed_role,
+                       created_user_id=user_id, created_role='patient')
             flash('注册成功，请登录', 'success')
             return redirect(url_for('auth.login'))
 
@@ -77,6 +89,7 @@ def login():
             if user['role'] == 'doctor':
                 return redirect(url_for('doctor.dashboard'))
             return redirect(url_for('main.index'))
+        g.failed_login_observed = True
         flash('用户名或密码错误', 'error')
 
     return render_template('auth/login.html')

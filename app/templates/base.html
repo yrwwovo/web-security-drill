@@ -39,6 +39,7 @@
             <a href="{{ url_for('patient.appointments') }}">我的预约</a>
             <a href="{{ url_for('patient.history') }}">历史预约</a>
             <a href="{{ url_for('patient.profile') }}">患者中心</a>
+            <a href="{{ url_for('traffic.index') }}">我的流量</a>
           {% elif g.current_user.role == 'doctor' %}
             <a href="{{ url_for('doctor.dashboard') }}">医生工作台</a>
           {% elif g.current_user.role == 'admin' %}

@@ -1,6 +1,6 @@
 """Security Challenge 门户（红队视角，位于 /admin）。
 
-仅展示：编号 / 标题 / 任务目标 / 难度 / 完成状态。
+仅展示：编号 / 标题 / 任务目标 / 难度 / 完成状态 / 进度统计。
 不暴露：漏洞类型、攻击方式、数据库结构、参考答案。
 
 注意：此 /admin 只是"看起来像管理入口"的 Challenge 面板，
@@ -10,6 +10,7 @@
 from flask import (Blueprint, abort, flash, g, redirect, render_template,
                    request, url_for)
 
+from app.audit import record
 from app.auth import login_required
 from app.challenges import models, services
 
@@ -26,7 +27,10 @@ def index():
             'challenge': c,
             'solved': models.is_solved(player_id, c['id']),
         })
-    return render_template('challenge/index.html', items=items)
+    solved_count = sum(1 for item in items if item['solved'])
+    return render_template('challenge/index.html', items=items,
+                           solved_count=solved_count,
+                           total_count=len(items))
 
 
 @challenge_bp.route('/<int:challenge_id>', methods=['GET'])
@@ -64,6 +68,9 @@ def submit(challenge_id):
     player_id = services.get_challenge_player_id()
     correct = services.submit_answer(player_id, g.current_user['id'],
                                      challenge, answer)
+    record('challenge_submit', challenge_id=challenge_id,
+           challenge_player_id=player_id,
+           result='correct' if correct else 'incorrect')
     if correct:
         token = services.generate_completion_token(challenge_id, player_id)
         flash('恭喜，挑战完成！完成凭证：%s' % token, 'success')

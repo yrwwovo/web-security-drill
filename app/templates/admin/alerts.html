@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}旁路告警 - 管理后台{% endblock %}
+{% block content %}
+<h1>旁路告警</h1>
+<p>管理员观测视图 · 记录可疑信号，业务请求照常处理。</p>
+<p>
+  <a class="btn-outline" href="{{ url_for('alerts.index') }}"{% if not samples %} aria-current="page"{% endif %}>实时告警</a>
+  <a class="btn-outline" href="{{ url_for('alerts.index', view='sample') }}"{% if samples %} aria-current="page"{% endif %}>演示样例</a>
+</p>
+{% if samples %}
+<p><strong>演示样例</strong> · 以下两条为模拟告警，仅用于说明管理员会看到的内容。</p>
+{% endif %}
+<table class="data-table">
+  <thead><tr><th scope="col">时间</th><th scope="col">告警类别</th><th scope="col">观测入口</th><th scope="col">触发原因</th><th scope="col">脱敏请求证据</th></tr></thead>
+  <tbody>
+  {% if samples %}
+    <tr><td>样例</td><td>疑似 SQL 注入</td><td><code>/search</code></td><td>搜索输入命中 SQL 关键字组合</td><td>GET 查询字段 q，原文已隐藏</td></tr>
+    <tr><td>样例</td><td>疑似密码爆破</td><td><code>/login</code></td><td>同一来源和账号的短时多次登录失败达到阈值</td><td>POST 登录表单，字段值已隐藏</td></tr>
+  {% else %}
+    {% for alert in alerts %}
+    <tr><td>{{ alert.time }}</td><td>{{ alert.category }}</td><td><code>{{ alert.endpoint }}</code></td><td>{{ alert.explanation }}</td>
+      <td>{{ alert.evidence }}
+        {% if alert.request_times %}
+        <details><summary>关联请求时间（{{ alert.request_times|length }}）</summary>
+          <ul>{% for time in alert.request_times %}<li>{{ time }}</li>{% endfor %}</ul>
+        </details>
+        {% endif %}
+      </td></tr>
+    {% else %}
+    <tr><td colspan="5">当前无告警。</td></tr>
+    {% endfor %}
+  {% endif %}
+  </tbody>
+</table>
+<p>告警提示需要复核。本页仅保留摘要，不展示原始搜索内容、凭据或来源标识。</p>
+{% endblock %}
