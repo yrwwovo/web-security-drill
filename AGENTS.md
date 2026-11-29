@@ -2,7 +2,7 @@
 
 Web 安全攻防演练平台（课程题 4）—— 当前阶段：**Phase 2.2 — Q01-Q06 Challenge Implementation 已完成**（医院/诊所在线预约管理系统与教学 Challenge；v1.0 两轮黑盒验收修复已完成，2026-09-11）。
 
-正式 pytest 基线：**105/105 全部通过**（2026-10-23，独立测试栈复验，13.28 秒；历史复验记录见开发状态文档）。Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；RedTeamAgent、蜜罐式部署与旁路检测尚未开始。最新规划依据为 `deliverables/MedSecure项目计划书_v1.2.0.docx`，摘要与分工见 `docs/project_plan.md`。计划同步不代表已进入后续开发阶段。
+正式 pytest 基线：**144/144 全部通过**（2026-11-29，独立测试栈复验，20.65 秒；历史 105/105 于 2026-10-23，复验记录见开发状态文档）。Phase 1、Phase 2.0、Phase 2.1、Phase 2.2 均已完成；F13 个人流量复盘与 F14 多类旁路告警以原型形态完成（15 条检测规则、34 项检测用例），F12 RedTeamAgent 与压力测试数据集尚未开始。最新规划依据为 `deliverables/MedSecure项目计划书_v1.2.0.docx`，摘要与分工见 `docs/project_plan.md`。计划同步不代表已进入后续开发阶段。
 
 ## 项目结构
 

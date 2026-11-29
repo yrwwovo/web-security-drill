@@ -1014,3 +1014,10 @@ README、AGENTS、DEVELOPMENT_STATUS、requirements、architecture、project_pla
 - 结果：正式基线 105/105 → **144/144**；两处缺陷修复后检测逻辑与「同账号」「查询字段」的措辞重新对齐。
 - 工程意义：答辩时「105 项」的说法可以换成「144 项全绿、20.65 秒、独立测试栈可复验」。
 - 后续：F12 RedTeamAgent、全流量镜像与跨进程告警汇聚、压测数据集仍待验收；Git v1.1.0 标签待定。
+### 2026-11-29 答辩前演示就绪：环境自检、演示库重播、材料口径统一
+
+- **动机**：第 13 周答辩次日进行，需要「打开就能演」，而不是「解释为什么演不了」。核对发现两个阻断级问题：一是演示栈 `schedules` 仍停留在 2026-09-16~09-24，排班全过期，按 UC-03 的过期校验点预约必然被拒；二是 PPT 第 4 页仍写「105 / 105 通过（10 月 23 日）」，与刚跑完的 144 项基线不一致。
+- **新增** `scripts/demo_rehearsal.py`：用 `app.test_client` 跑 15 项端到端自检——首页可访问、患者登录、预约下单、Q04 注入取值（`x' UNION SELECT 1,2,3,CONCAT(patient_name,'|',id_card),5,6,7 FROM search_records#`）、六题答案提交、面板进度、个人流量录制、管理员告警、患者越权被拒。结果 **15 / 15 通过**（exit 0）。
+- **演示库重播**：`docker compose down -v` + `docker compose up -d --no-build`，`init.sql` 按 `DATE_ADD(CURDATE(), INTERVAL n DAY)` 重新生成 7 天滚动排班；重播后 web / db 均 healthy，六个挑战进度归零（演示前应有的干净状态）。
+- **材料口径**：用 python-pptx 把答辩用 PPT 与 `deliverables/` 下 5 份 pptx 的第 4 页改为「144 / 144 通过（11 月 29 日）」；同步 AGENTS.md、README.md、docs/architecture.md、docs/challenges.md、docs/project_plan.md、docs/requirements.md、docs/DEVELOPMENT_STATUS.md 的当前基线表述，历史条目（105 项的历史复验记录）保留原样不改，避免篡改历史。
+- **经验**：PowerShell 里 `[System.IO.File]::AppendAllText` 写 UTF-8 中文时，控制台回显按 GBK 解码会显示乱码，但文件本身正确——用 `Get-Content -Encoding utf8` 或编辑器复核，不要据此重写文件；另外 `[System.IO.File]` 不认 PowerShell 的 `cd` 上下文之外的相对路径习惯，一律给绝对路径。

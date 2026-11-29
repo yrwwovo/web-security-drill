@@ -113,7 +113,9 @@ services:
 | compose 拓扑 | 规划隔离的蜜罐式部署、全流量镜像与会话回放，不改变攻击落地语义 |
 | 流量副本与检测规则 | 旁路识别 SQL 注入、密码爆破；只检测、不拦截，不封禁 IP |
 | `database/init.sql` | 保持唯一初始化来源，重置即还原数据状态 |
-| `scripts/test.ps1` | 独立测试栈验证，105 项基线不回退；新增模块另行补充测试 |
+| `scripts/test.ps1` | 独立测试栈验证，144 项基线不回退；新增模块另行补充测试 |
+| `scripts/demo_rehearsal.py` | 答辩/演示前的 15 项端到端自检（会话内 test_client，不改库状态） |
+| `app/security/rules.py` + `config/detection_rules.yaml` | 旁路检测规则（9 条结构匹配 + 6 条计数窗口），示例接入 F13/F14 |
 
 这些扩展均为待开发计划，不授权扩大 Q01-Q06 边界或重构 Framework / Resolver / Registry。
 
