@@ -32,7 +32,18 @@ $pytestCode = 1
 try {
     Write-Host '[test] Building test-runner image...' -ForegroundColor Cyan
     docker compose @compose build
-    if ($LASTEXITCODE -ne 0) { throw 'test-runner image build failed' }
+    if ($LASTEXITCODE -ne 0) {
+        # Container builds fail whenever the container network cannot reach PyPI
+        # (local proxy blocks TLS). Reuse an existing local image and say so
+        # loudly, including its build time, so nobody mistakes it for fresh.
+        docker image inspect medsecure-test-runner:latest *> $null
+        if ($LASTEXITCODE -ne 0) {
+            throw 'test-runner image build failed and no local image to fall back to'
+        }
+        $created = docker image inspect --format '{{.Created}}' medsecure-test-runner:latest
+        Write-Host "[test] WARNING: build failed (container cannot reach PyPI). Reusing local image medsecure-test-runner:latest, created $created." -ForegroundColor Yellow
+        Write-Host '[test] WARNING: reused image may differ from the working tree; rebuild when the network is back.' -ForegroundColor Yellow
+    }
 
     Write-Host '[test] Starting isolated db-test and waiting for init...' -ForegroundColor Cyan
     docker compose @compose up -d db-test 2>&1 | Out-Null

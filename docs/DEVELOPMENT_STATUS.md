@@ -168,6 +168,9 @@
   `pip install` 在镜像构建阶段拿不到 PyPI；本次用 `tmp/wheelhouse`（宿主机 `pip download --platform
   manylinux2014_x86_64` 预取 17 个 wheel）+ `tmp/Dockerfile.offline`（`--no-index --find-links`）
   完成构建，仓库 Dockerfile 未改动。换台机器或恢复网络后，`scripts/test.ps1` 仍按原样工作。
+- 离线兜底：`scripts/test.ps1` 在构建失败时会检查本地 `medsecure-test-runner:latest`，存在则打印
+  「WARNING: build failed … Reusing local image … created <时间>」并继续跑同一套 144 项用例，
+  不存在才退出。该兜底已在无外网的本机实测：`144 passed in 20.41s`，退出码 0。
 - 演示栈已按当前代码重建（`web-security-drill-web:latest`）：`/system-admin/alerts` 由
   `config/detection_rules.yaml` 加载 9 条结构匹配 + 6 条计数规则，证据模式 `raw`。
 
