@@ -32,11 +32,17 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD}
       DB_NAME: ${MYSQL_DATABASE}
       LAB_DIFFICULTY: ${LAB_DIFFICULTY:-easy}
+      # F13 / F14：本地靶场保留证据原文；接入真实数据时改成 masked
+      LAB_EVIDENCE_MODE: ${LAB_EVIDENCE_MODE:-raw}
+      LAB_RULES_PATH: /app/config/detection_rules.yaml
       Q04_DB_HOST: db
       Q04_DB_PORT: "3306"
       Q04_DB_USER: q04_search_user
       Q04_DB_PASSWORD: ${Q04_DB_PASSWORD}
       Q04_DB_NAME: challenge_q04
+    volumes:
+      # 规则文件挂载为只读：课堂上改 config/detection_rules.yaml 即可生效，无需重建镜像
+      - ./config:/app/config:ro
     ports:
       - "5000:5000"
     depends_on:

@@ -1,0 +1,164 @@
+# F14 旁路检测规则（外置配置）
+#
+# 改本文件即可调整检测口径，不需要改 Python 代码；应用启动时加载，
+# 文件 mtime 变化后下一个请求自动重新加载（便于课堂上现场改规则演示）。
+#
+# 结构分两层：
+#   1) detectors：正则类规则。命中即告警，一条请求最多生成一条（取严重度最高）。
+#   2) counters ：计数类规则。单条请求本身没问题，短时累计到阈值才告警
+#                 （口令爆破、撞库、越权遍历、目录扫描、高频抓取）。
+#
+# 说明：
+# - pattern / any_of 都是正则，匹配前会把输入截断到 512 字符，避免超长输入拖慢检测。
+# - 同一请求命中多条规则时，只按“严重度最高的一条”生成一条告警，避免一条 payload 刷出多条。
+# - 本文件只作用于旁路观测，检测结果不拦截、不封禁，请求照常返回。
+# - 每条规则都对应靶场里一个真实入口，没有凭空挂的规则。
+
+version: 2
+
+evidence:
+  # raw    = 证据列保留原始输入（本地靶场 / 课堂演示用，数据全部自建）
+  # masked = 只显示字段名、长度等摘要，不落原文（接入真实数据时改成这个）
+  mode: raw
+  max_chars: 200
+
+limits:
+  alert_capacity: 200          # 内存中最多保留的告警条数
+  dedup_seconds: 60            # 同来源 + 同规则 + 同入口，在窗口内合并为一条并累加次数
+  failure_window_seconds: 60   # 登录失败统计窗口
+  failure_threshold: 5         # 同来源 + 同账号在窗口内失败达到该次数即告警
+  source_capacity: 512         # 计数器上限，防止被随机来源撑爆内存
+
+http:
+  # ---------- 正则类：按入口 + 字段分组 ----------
+  search:
+    endpoint: /search
+    field: q
+    category: 疑似 SQL 注入
+    rules:
+      # 顺序即优先级：同一输入命中多条同级别规则时，排在前面的作为告警主体。
+      - id: SQLI-001
+        name: 布尔恒真
+        severity: 高
+        pattern: "(?i)['\"]\\s*(?:or|and)\\s+['\"]?[\\w()]+['\"]?\\s*=\\s*['\"]?[\\w()]+"
+      - id: SQLI-003
+        name: 时间盲注
+        severity: 高
+        pattern: "(?i)\\b(?:sleep|benchmark|pg_sleep)\\s*\\(|\\bwaitfor\\s+delay\\b"
+      - id: SQLI-004
+        name: 联合查询
+        severity: 中
+        pattern: "(?i)\\bunion\\s+(?:all\\s+)?select\\b"
+      - id: SQLI-005
+        name: 元数据与文件探测
+        severity: 中
+        pattern: "(?i)\\b(?:information_schema|extractvalue|updatexml|load_file)\\b|\\binto\\s+(?:outfile|dumpfile)\\b"
+      - id: SQLI-002
+        name: 注释截断
+        severity: 中
+        pattern: "(?i)['\"][^\\n]*(?:--|#|/\\*)\\s*$"
+
+  auth:
+    endpoint: /login
+    field: username
+    category: 疑似登录绕过
+    rules:
+      - id: AUTH-001
+        name: 账号字段注入
+        severity: 高
+        any_of:
+          - "(?i)['\"][^\\n]*(?:--|#|/\\*)\\s*$"
+          - "(?i)['\"]\\s*(?:or|and)\\s+['\"]?[\\w()]+['\"]?\\s*="
+
+  # 同一入口的其它攻击类型单独分组，便于按类别统计
+  detectors:
+    - endpoint: /search
+      field: q
+      category: 疑似跨站脚本
+      rules:
+        - id: XSS-001
+          name: 脚本标签注入
+          severity: 高
+          any_of:
+            - "(?i)<\\s*script\\b"
+            - "(?i)<\\s*(?:img|svg|iframe|body)[^>]*\\bon(?:error|load|mouseover)\\s*="
+            - "(?i)javascript\\s*:\\s*[a-z(]"
+
+    - endpoint: /doctor/report/download
+      field: file
+      category: 疑似路径穿越
+      rules:
+        - id: PATH-001
+          name: 目录穿越读取
+          severity: 高
+          any_of:
+            - "(?i)(?:\\.\\./|\\.\\.\\\\|\\.\\.%2f|\\.\\.%5c|%2e%2e|%252e)"
+            - "(?i)(?:^|[/\\\\%])(?:etc/passwd|proc/self|internal/)"
+        - id: PATH-002
+          name: 归档目录外读取
+          severity: 中
+          pattern: "(?i)(?:^|[/\\\\])(?:\\.env|\\.git|config|settings)\\.?(?:\\w*)?"
+
+  # ---------- 计数类：单条请求正常，短时累计才告警 ----------
+  counters:
+    - id: AUTH-002
+      name: 同账号口令爆破
+      severity: 高
+      category: 疑似密码爆破
+      kind: failure_by_account       # 同来源 + 同账号，窗口内失败次数
+      endpoint: /login
+      window_seconds: 60
+      threshold: 5
+      explanation: 同一来源对同一账号的短时连续登录失败达到阈值
+
+    - id: AUTH-003
+      name: 跨账号撞库
+      severity: 高
+      category: 疑似密码爆破
+      kind: failure_distinct_account # 同来源，窗口内失败涉及的不同账号数
+      endpoint: /login
+      window_seconds: 60
+      threshold: 5
+      explanation: 同一来源在短时内连续试了多个不同账号，符合撞库特征
+
+    - id: AUTH-004
+      name: 废弃入口批量尝试
+      severity: 中
+      category: 疑似密码爆破
+      kind: request_count            # 已废弃的旧后台登录入口，正常业务不该再有请求
+      endpoint: /old_-adm1n/login
+      window_seconds: 60
+      threshold: 5
+      explanation: 已下线的旧管理入口在短时内被连续提交，符合遗留后台爆破特征
+
+    - id: IDOR-001
+      name: 预约记录越权遍历
+      severity: 高
+      category: 疑似越权访问
+      kind: distinct_resources       # 同来源访问的非本人资源数
+      endpoint: /patient/appointments
+      window_seconds: 60
+      threshold: 5
+      explanation: 同一来源在短时内访问了多个不属于自己的预约记录
+
+    - id: SCAN-001
+      name: 敏感路径扫描
+      severity: 中
+      category: 疑似目录扫描
+      kind: distinct_paths           # 同来源探测的不同敏感路径数
+      endpoint: '*'
+      window_seconds: 60
+      threshold: 6
+      # 只统计“看起来像在找后台/备份/配置”的路径，正常用户点坏链接不计入
+      path_pattern: "(?i)[/\\\\](?:\\.git|\\.env|backup|db|dump|config|wp-admin|wp-login|phpmyadmin|admin|manage|console|test|old|shell|upload)"
+      explanation: 短时内连续探测多个后台、备份或配置文件路径
+
+    - id: RATE-001
+      name: 单源高频抓取
+      severity: 低
+      category: 疑似异常频率
+      kind: request_count
+      endpoint: '*'
+      window_seconds: 60
+      threshold: 120
+      explanation: 同一来源的请求频率明显高于人工浏览，符合脚本抓取特征

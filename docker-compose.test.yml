@@ -58,6 +58,9 @@ services:
       SECRET_KEY: test-only-secret-key
       LAB_DIFFICULTY: easy
       CHALLENGE_ARCHIVE_DIR: /app/challenge_archive
+      # 测试断言按“摘要模式”编写：证据列不落原文（生产/真实数据口径）
+      LAB_EVIDENCE_MODE: masked
+      LAB_RULES_PATH: /app/config/detection_rules.yaml
     command: ["python", "-m", "pytest", "tests/"]
     depends_on:
       db-test:

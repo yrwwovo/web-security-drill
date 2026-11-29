@@ -2,7 +2,11 @@
 {% block title %}我的流量 - 北京工商大学医院{% endblock %}
 {% block content %}
 <h1>我的流量</h1>
-<p>记录当前登录会话对首页、科室列表、医生列表和站内搜索的请求。普通搜索词仅在本人记录中显示。每次最长 5 分钟。</p>
+<p>
+  记录当前登录会话对首页、科室列表、医生列表、站内搜索、预约详情和报告下载的请求，每次最长 5 分钟；
+  命中检测规则的探测路径也会记录。表单内容和密码字段不记录。
+  <span class="badge">{{ '证据模式：原文（本地靶场）' if raw_mode else '证据模式：摘要' }}</span>
+</p>
 
 <form method="post" action="{{ url_for('traffic.index') }}">
   <input type="hidden" name="token" value="{{ token }}">
@@ -10,6 +14,7 @@
     {{ '停止记录' if active else '开始记录' }}
   </button>
   <a class="btn-outline" href="{{ url_for('traffic.index') }}">刷新记录</a>
+  <a class="btn-outline" href="{{ url_for('traffic.export_csv') }}">导出 CSV</a>
   <span role="status">{{ '记录中' if active else ('记录已结束' if has_recording else '未开始记录') }}</span>
 </form>
 <p>可以在其他标签页继续浏览：
@@ -19,13 +24,42 @@
 </p>
 
 <h2>流量概览</h2>
-<p>已保留 <strong id="traffic-count">{{ entries|length }}</strong> 条请求（最多保留最近 100 条）。</p>
-{% if entries %}
+<div class="stats-strip">
+  <div class="stat">
+    <div class="stat-num" id="traffic-count">{{ stats.total }}</div>
+    <div class="stat-label">请求条数（最多 100）</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ stats.suspicious }}</div>
+    <div class="stat-label">命中检测规则</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ stats.errors }}</div>
+    <div class="stat-label">异常状态（≥400）</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ stats.avg }}</div>
+    <div class="stat-label">平均耗时 ms</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ stats.max }}</div>
+    <div class="stat-label">最大耗时 ms</div>
+  </div>
+</div>
+
+{% if total_entries %}
 <p>页面访问次数：
   {% for route, count in routes %}<code>{{ route }}</code> {{ count }} 次{% if not loop.last %} · {% endif %}{% endfor %}
 </p>
-<h3>正常浏览流量密度</h3>
-<p>每 5 秒统计一次。低为 1 条，中为 2–3 条，高为 4 条及以上。已隐藏的搜索输入不参与分档。</p>
+{% if rules_hit %}
+<p>命中规则分布：
+  {% for name, count in rules_hit %}<span class="badge">{{ name }} · {{ count }}</span>{% if not loop.last %} {% endif %}{% endfor %}
+</p>
+{% endif %}
+
+<h3>浏览流量密度</h3>
+<p>每 5 秒统计一次。低为 1 条，中为 2–3 条，高为 4 条及以上。
+  {% if raw_mode %}原文模式下全部请求参与分档。{% else %}已隐藏的搜索输入不参与分档。{% endif %}</p>
 {% if buckets %}
 <ul>
   {% for seconds, count, level in buckets %}
@@ -33,21 +67,53 @@
   {% endfor %}
 </ul>
 {% else %}
-<p>暂无可分档的正常浏览请求。</p>
+<p>暂无可分档的请求。</p>
 {% endif %}
 {% endif %}
 
 <h2>请求时间线</h2>
-{% if entries %}
+{% if total_entries %}
+<p>
+  显示 {{ entries|length }} / {{ total_entries }} 条。
+  {% if only == 'suspicious' %}
+  <a class="btn-outline btn-small" href="{{ url_for('traffic.index') }}">显示全部</a>
+  {% else %}
+  <a class="btn-outline btn-small" href="{{ url_for('traffic.index', only='suspicious') }}">只看命中检测规则的请求</a>
+  {% endif %}
+</p>
 <table class="data-table">
-  <thead><tr><th scope="col">时间</th><th scope="col">方法</th><th scope="col">请求路径</th><th scope="col">请求内容</th><th scope="col">状态</th><th scope="col">耗时</th></tr></thead>
+  <thead><tr>
+    <th scope="col">时间</th><th scope="col">方法</th><th scope="col">请求路径</th>
+    <th scope="col">请求内容</th><th scope="col">状态</th><th scope="col">耗时</th><th scope="col">判定</th>
+  </tr></thead>
   <tbody>
-  {% for _, timestamp, route, status, duration, detail in entries %}
-    <tr><td>{{ timestamp.strftime('%H:%M:%S.%f')[:-3] }}</td><td>GET</td><td><code>{{ route }}</code></td><td>{{ detail }}</td><td>{{ status }}</td><td>{{ duration }} ms</td></tr>
+  {% for entry in entries %}
+    <tr>
+      <td>{{ entry.timestamp.strftime('%H:%M:%S.%f')[:-3] }}</td>
+      <td>{{ entry.method }}</td>
+      <td><code>{{ entry.route }}</code></td>
+      <td class="evidence">{{ entry.detail }}</td>
+      <td>{{ entry.status }}</td>
+      <td>{{ entry.duration }} ms</td>
+      <td>
+        {% if entry.suspicious %}
+        <span class="status status-pending">{{ entry.rule_id }} {{ entry.rule_name }}</span>
+        {% else %}
+        <span class="status status-booked">正常</span>
+        {% endif %}
+      </td>
+    </tr>
   {% endfor %}
   </tbody>
 </table>
 {% else %}
 <p>尚无请求。开始记录后，可以浏览指定页面并回来刷新记录。</p>
 {% endif %}
+<p class="muted">
+  {% if raw_mode %}
+  本地靶场模式：请求内容保留原文，仅本人可见，用于复盘注入样例；导出 CSV 时已做公式注入防护。
+  {% else %}
+  摘要模式：只展示字段名与长度，不保存原始异常输入。
+  {% endif %}
+</p>
 {% endblock %}

@@ -44,7 +44,7 @@ def test_failure_window_and_source_isolation(app, admin, monkeypatch):
     now = [0]
     monkeypatch.setattr(alerts, 'monotonic', lambda: now[0])
     detector = app.extensions['defensive_alerts']
-    for _ in range(alerts.FAILURE_LIMIT - 1):
+    for _ in range(detector.rules.failure_threshold - 1):
         detector.failed_login(b'synthetic-feed-a')
     detector.failed_login(b'synthetic-feed-b')
     assert not detector.recent()
@@ -54,8 +54,8 @@ def test_failure_window_and_source_isolation(app, admin, monkeypatch):
     html = admin.get(PAGE).get_data(as_text=True)
     assert '疑似密码爆破' in html
     assert '字段值已隐藏' in html
-    assert f'关联请求时间（{alerts.FAILURE_LIMIT}）' in html
-    now[0] = alerts.WINDOW_SECONDS
+    assert f'关联请求时间（{detector.rules.failure_threshold}）' in html
+    now[0] = detector.rules.failure_window
     detector.failed_login(b'synthetic-feed-a')
     assert len(detector.recent()) == 1
 
@@ -64,7 +64,8 @@ def test_failed_login_signal_and_fail_open(app, client, monkeypatch):
     detector = app.extensions['defensive_alerts']
     seen = []
     monkeypatch.setattr('app.routes.auth.verify_user', lambda *_: None)
-    monkeypatch.setattr(detector, 'failed_login', seen.append)
+    # observe_response 会带上 username / source 调用，这里只记录调用次数
+    monkeypatch.setattr(detector, 'failed_login', lambda *args, **kwargs: seen.append(args))
     assert login(client, 'test-marker', 'discarded').status_code == 200
     assert len(seen) == 1
 

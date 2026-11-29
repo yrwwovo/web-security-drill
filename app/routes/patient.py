@@ -67,10 +67,15 @@ def appointment_detail(appointment_id):
     """预约详情。
 
     Q03 指定缺陷：只校验登录角色，不校验预约归属（只读水平越权）。
+    旁路观测：访问到不属于本人的记录时打一个标记，供 F14 统计越权遍历，
+    这里只做记录，不改变本路由的既有行为（缺陷仍然保留）。
     """
     appt = get_appointment_detail(appointment_id)
     if not appt:
         abort(404)
+    mine = {row['id'] for row in list_appointments_by_patient(g.current_user['id'])}
+    if appt['id'] not in mine:
+        g.foreign_resource = appointment_id
     return render_template('patient/appointment_detail.html', appt=appt)
 
 

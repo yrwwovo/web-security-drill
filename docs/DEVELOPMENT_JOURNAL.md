@@ -916,3 +916,101 @@ README、AGENTS、DEVELOPMENT_STATUS、requirements、architecture、project_pla
 - 结果：搜索值在本人会话中展示，告警保留原因和证据。密度统计排除已隐藏的搜索。
 - 工程意义：提高课堂复盘和管理员复核的可解释性。
 - 后续：全流量镜像、完整回放和正式全量回归仍待验收。
+
+## 2026-11-29 F13 / F14 从“脱敏原型”升级为可解释证据链
+
+- 类型：功能改进、安全观测、配置化。
+- 背景：第 13 周答辩材料里，个人流量只记录正常搜索词，管理员告警页固定显示“原文已隐藏”，
+  与“本地靶场不做脱敏”的展示口径冲突，也无法解释判定依据。
+- 问题：①异常输入在本人流量页被一刀切成“已隐藏”，看不到自己发了什么；
+  ②检测规则硬编码在 `app/routes/alerts.py` 的正则里，改口径要改代码；
+  ③同一 payload 重复发送会刷出多条相同告警，既看不出强度也撑爆内存；
+  ④告警只有类别，没有规则编号、次数与首末时间，管理员无法复核。
+- 分析：靶场数据全部自建，证据原文属于教学素材而非真实隐私，应可切换而不是写死；
+  规则是易变项，应外置为配置；告警需要“聚合”而不是“流水”，才能体现攻击强度。
+- 实现方案：
+  1. 新增 `app/security/evidence.py`：raw / masked 两种证据策略，统一清洗（去控制字符、
+     折叠空白、200 字符截断），由 YAML `evidence.mode` 或 `LAB_EVIDENCE_MODE` 切换；
+  2. 新增 `app/security/rules.py` + `config/detection_rules.yaml`：规则外置，按 mtime 热加载，
+     YAML 损坏时退回内置最小规则集，保证检测不中断；
+  3. 告警按“规则 + 来源散列 + 入口”去重，窗口内累加次数、更新最近时间与证据，上限 200 条；
+     同一输入命中多条规则时取严重度最高的一条（同级别按 YAML 顺序）；
+  4. 个人流量页增加判定列、汇总条（条数 / 命中 / 异常状态 / 平均与最大耗时）、规则分布、
+     `?only=suspicious` 筛选与 CSV 导出（UTF-8 BOM，防公式注入）。
+- 关键修改：`app/routes/alerts.py`、`app/routes/traffic.py`、`app/templates/patient/traffic.html`、
+  `app/templates/admin/alerts.html`、`app/static/css/style.css`、`app/config.py`、`Dockerfile`、
+  `docker-compose.yml`、`docker-compose.test.yml`、`.env.example`、`requirements.txt`（新增 PyYAML）、
+  新增 `tests/test_rules.py` 与 `scripts/capture_demo.py`、`docs/observability.md`。
+- 验证：`tests/test_rules.py` 9 项通过（5 条 payload 命中预期规则、4 条正常词不误报、
+  同源去重计数、raw / masked 证据、登录失败阈值）。模板在本地用 Flask 测试上下文渲染通过，
+  告警页证据列按预期转义输出。**未执行** `scripts/test.ps1` 全量回归（本机无 Docker / MySQL），
+  需要在独立测试栈复验后再更新基线。
+- 结果：F14 页面现在能给出规则编号、严重度、命中次数、首末时间与原文证据；
+  F13 页面能直接看出哪几条是注入流量，并能导出表格。测试栈固定 `LAB_EVIDENCE_MODE=masked`，
+  原有断言（原文不出现在页面）保持不变。
+- 工程意义：把“检测”从一段藏在路由里的正则，拆成“配置 → 规则引擎 → 聚合 → 展示”四层，
+  规则可改、证据可控、强度可读，答辩时每一条告警都能对上具体触发条件。
+- 后续：全流量镜像、会话回放与多进程告警汇聚仍未实现；正式基线需在独立测试栈重跑。
+
+## 2026-11-29 F13 / F14 检测面从「SQL 注入」扩到多类异常
+
+- 类型：功能扩展、检测规则、演示材料。
+- 背景：第 13 周答辩第 7 页的流量与告警几乎全是 SQL 注入，展示面偏窄，
+  也说不清"这个平台到底能发现什么"，与实际需求里的"多类异常检测"不符。
+- 问题：①规则只挂了站内搜索和患者登录两条链路，其他真实入口（旧后台、预约详情、
+  报告下载、敏感路径）完全没有观测；②引擎只能按输入结构匹配，表达不了
+  "60 秒内失败 5 次"这类短时累计行为；③页面统计文案固定写"注入特征"，口径单一。
+- 分析：靶场本来就存在可被越权、可被穿越、可被扫描的入口，检测面应当按**真实入口**铺，
+  而不是围着一种 payload 堆规则；结构特征和累计特征要分开建模，
+  前者命中即报，后者必须带窗口和阈值，否则正常业务会被刷成告警。
+- 实现方案：
+  1. 规则按 `endpoint + field` 归属：结构类 9 条（SQLI-001~005、AUTH-001、XSS-001、
+     PATH-001/002），计数类 6 条（AUTH-002 同账号爆破、AUTH-003 跨账号撞库、
+     AUTH-004 废弃入口批量、IDOR-001 越权遍历、SCAN-001 敏感路径、RATE-001 单源高频），
+     窗口与阈值全部写在 YAML `counters` 段；
+  2. 引擎新增 `CounterRule`（窗口、阈值、按账号 / 路径去重维度）与通用入口匹配
+     `match_for(endpoint, field, text)`，未注册入口不参与匹配；
+  3. 证据层补多类文案：登录只记用户名与次数、路径穿越记解码后的相对路径、
+     扫描记"多入口"而不暴露内部路由；
+  4. 页面：F13 判定列、汇总条与类别分布改为多类口径；F14 增加类别分布条，
+     告警表按"类别 + 规则编号 + 次数 + 原文证据"展示；
+  5. `scripts/capture_demo.py` 扩成一条命令打全 8 类流量（注入、XSS、穿越、越权、
+     扫描、同账号爆破、跨账号撞库、旧后台批量），仍只允许本机与内网地址。
+- 关键修改：`config/detection_rules.yaml`、`app/security/rules.py`、`app/security/evidence.py`、
+  `app/routes/alerts.py`、`app/routes/traffic.py`、`app/templates/patient/traffic.html`、
+  `app/templates/admin/alerts.html`、`app/static/css/style.css`、新增 `tests/test_detection.py`、
+  `scripts/capture_demo.py`、`docs/observability.md`、`docs/DEVELOPMENT_STATUS.md`。
+- 修过的两个坑：①URL 编码的 `..%2f..%2f` 一开始没被穿越规则命中，改成"解码后再匹配原文"；
+  ②计数类规则首次建条时次数没写进去，导致页面上显示 0 次，改为建条即置 1。
+- 验证：`tests/test_rules.py` + `tests/test_detection.py` 合计 24 项全过
+  （多类命中、阈值边界、编码穿越、去重计数、证据模式、登录失败计数）；
+  应用可启动，F13 / F14 两个页面用真实请求链路渲染通过并逐段核对。
+  **未执行** `scripts/test.ps1` 全量回归（本机无 Docker / MySQL），正式基线仍记 105/105。
+- 结果：告警页现在覆盖 6 个类别、10 条去重告警、44 次命中，SQL 注入不再是唯一一类；
+  流量页 14 条请求里 8 条被判成注入 / 脚本 / 越权 / 穿越 / 扫描。
+- 工程意义：检测面从"一条链路上的五条正则"变成"按真实入口铺开的十五条款式化规则"，
+  结构与累计分治，规则改动只需改 YAML，答辩时可以逐条对上触发条件。
+- 后续：跨进程告警汇聚、全流量镜像、解析层归一化（应对编码与分块变形）仍未实现。
+
+## 2026-11-29 全量回归 144/144：修掉两处检测口径缺陷
+
+- 类型：缺陷修复、回归测试、基线更新。
+- 背景：第 13 周答辩前需要一次正式全量回归；此前 F13/F14 只跑过专项用例，正式基线仍停在 105/105（2026-10-23）。
+- 问题：① 搜索框 payload 从 `/search?q=` 进来时，告警证据被写成「字段 q 共 N 字符」，丢了「查询字段」口径；
+  ② AUTH-002 计数桶按来源划分，同源不同账号会互相累加，同账号爆破被误报。
+- 分析：① 通用字段检测与搜索检测共用同一规则 ID，后者被前者的证据模板覆盖，应按规则所属分组选模板；
+  ② 「同账号爆破」的天然隔离维度是「来源 + 账号」，来源只是其中一半。
+- 实现方案：
+  1. `inspect()` 按 `rules.search_rules` 判定是否属于搜索分组，命中则用 `search_raw` / `search_masked`；
+  2. `_tally()` 增加 `bucket` 参数与明细时间返回，登录失败按「来源 + 账号」摘要另开桶；
+  3. `emit()` 增加 `times` 参数：计数型规则首次建条时写入窗口内被计入的请求时间，后续累计只更新次数与证据，
+     页面「关联请求时间（5）」与阈值一致。
+- 关键修改：`app/routes/alerts.py`、`docs/DEVELOPMENT_STATUS.md`（新增第 11 节）。
+- 验证：独立测试栈 `docker-compose.test.yml`（project `medsecure-test`）全量 **144 passed in 20.65s**（exit 0），
+  容器、网络、数据卷已销毁；开发栈 `medsecure-web` / `medsecure-db` 未受影响。
+- 环境备注：本机容器访问公网被阻断（`SSL: UNEXPECTED_EOF_WHILE_READING`），镜像构建改用
+  `tmp/wheelhouse` 预取的 17 个 manylinux wheel + `tmp/Dockerfile.offline`（`--no-index --find-links`），
+  仓库 `Dockerfile` 未改动；演示栈已用当前代码重建，告警页从 YAML 加载 9 条结构规则 + 6 条计数规则。
+- 结果：正式基线 105/105 → **144/144**；两处缺陷修复后检测逻辑与「同账号」「查询字段」的措辞重新对齐。
+- 工程意义：答辩时「105 项」的说法可以换成「144 项全绿、20.65 秒、独立测试栈可复验」。
+- 后续：F12 RedTeamAgent、全流量镜像与跨进程告警汇聚、压测数据集仍待验收；Git v1.1.0 标签待定。

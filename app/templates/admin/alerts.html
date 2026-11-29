@@ -2,35 +2,99 @@
 {% block title %}旁路告警 - 管理后台{% endblock %}
 {% block content %}
 <h1>旁路告警</h1>
-<p>管理员观测视图 · 记录可疑信号，业务请求照常处理。</p>
+<p>
+  管理员观测视图 · 记录可疑信号，业务请求照常处理。
+  <span class="badge">{{ '证据模式：原文（本地靶场）' if rules.mode == 'raw' else '证据模式：摘要' }}</span>
+</p>
 <p>
   <a class="btn-outline" href="{{ url_for('alerts.index') }}"{% if not samples %} aria-current="page"{% endif %}>实时告警</a>
   <a class="btn-outline" href="{{ url_for('alerts.index', view='sample') }}"{% if samples %} aria-current="page"{% endif %}>演示样例</a>
 </p>
-{% if samples %}
-<p><strong>演示样例</strong> · 以下两条为模拟告警，仅用于说明管理员会看到的内容。</p>
+
+{% if not samples %}
+<div class="stats-strip">
+  <div class="stat">
+    <div class="stat-num">{{ alerts|length }}</div>
+    <div class="stat-label">告警条数（已去重）</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ summary.hits }}</div>
+    <div class="stat-label">累计命中次数</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ summary.high }}</div>
+    <div class="stat-label">高危</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ summary.medium }}</div>
+    <div class="stat-label">中危</div>
+  </div>
+  <div class="stat">
+    <div class="stat-num">{{ summary.categories|length }}</div>
+    <div class="stat-label">涉及类别</div>
+  </div>
+</div>
+{% if summary.categories %}
+<p>类别分布：
+  {% for name, count in summary.categories %}<span class="badge">{{ name }} · {{ count }}</span>{% if not loop.last %} {% endif %}{% endfor %}
+</p>
 {% endif %}
+{% endif %}
+
+{% if samples %}
+<p><strong>演示样例</strong> · 以下两条为模拟告警，用来展示管理员会看到的字段结构，不产生真实记录。</p>
+{% endif %}
+
 <table class="data-table">
-  <thead><tr><th scope="col">时间</th><th scope="col">告警类别</th><th scope="col">观测入口</th><th scope="col">触发原因</th><th scope="col">脱敏请求证据</th></tr></thead>
+  <thead><tr>
+    <th scope="col">首次时间</th><th scope="col">最近时间</th><th scope="col">告警类别</th>
+    <th scope="col">命中规则</th><th scope="col">观测入口</th><th scope="col">触发原因</th>
+    <th scope="col">次数</th><th scope="col">{{ '请求证据（原文）' if rules.mode == 'raw' else '请求证据（摘要）' }}</th>
+  </tr></thead>
   <tbody>
   {% if samples %}
-    <tr><td>样例</td><td>疑似 SQL 注入</td><td><code>/search</code></td><td>搜索输入命中 SQL 关键字组合</td><td>GET 查询字段 q，原文已隐藏</td></tr>
-    <tr><td>样例</td><td>疑似密码爆破</td><td><code>/login</code></td><td>同一来源和账号的短时多次登录失败达到阈值</td><td>POST 登录表单，字段值已隐藏</td></tr>
+    <tr><td>样例</td><td>样例</td><td>疑似 SQL 注入</td>
+      <td><span class="badge">SQLI-001 布尔恒真</span></td><td><code>/search</code></td>
+      <td>搜索输入命中 SQL 关键字组合</td><td>1</td>
+      <td class="evidence">GET 字段 q＝内科' OR '1'='1（共 13 字符）</td></tr>
+    <tr><td>样例</td><td>样例</td><td>疑似密码爆破</td>
+      <td><span class="badge">AUTH-002 短时多次登录失败</span></td><td><code>/login</code></td>
+      <td>同一来源和同一账号的短时多次登录失败达到阈值</td><td>5</td>
+      <td class="evidence">POST 登录表单 username＝patient1，5 次失败，来源＝127.0.0.1，密码字段不记录</td></tr>
   {% else %}
     {% for alert in alerts %}
-    <tr><td>{{ alert.time }}</td><td>{{ alert.category }}</td><td><code>{{ alert.endpoint }}</code></td><td>{{ alert.explanation }}</td>
-      <td>{{ alert.evidence }}
+    <tr>
+      <td>{{ alert.first_time }}</td>
+      <td>{{ alert.last_time }}</td>
+      <td>{{ alert.category }}</td>
+      <td><span class="badge">{{ alert.rule_id }} {{ alert.rule_name }}</span>
+        <span class="badge {{ 'badge-high' if alert.severity == '高' else 'badge-mid' }}">{{ alert.severity }}</span>
+      </td>
+      <td><code>{{ alert.endpoint if alert.endpoint != '*' else '多入口' }}</code></td>
+      <td>{{ alert.explanation }}</td>
+      <td>{{ alert.hits }}</td>
+      <td class="evidence">{{ alert.evidence }}
         {% if alert.request_times %}
         <details><summary>关联请求时间（{{ alert.request_times|length }}）</summary>
           <ul>{% for time in alert.request_times %}<li>{{ time }}</li>{% endfor %}</ul>
         </details>
         {% endif %}
-      </td></tr>
+      </td>
+    </tr>
     {% else %}
-    <tr><td colspan="5">当前无告警。</td></tr>
+    <tr><td colspan="8">当前无告警。</td></tr>
     {% endfor %}
   {% endif %}
   </tbody>
 </table>
-<p>告警提示需要复核。本页仅保留摘要，不展示原始搜索内容、凭据或来源标识。</p>
+<p class="muted">
+  告警提示需要复核，只检测、不拦截，不影响业务请求。
+  {% if rules.mode == 'raw' %}
+  本地靶场模式：证据列保留原始输入（数据全部自建）；接入真实数据前把 <code>evidence.mode</code> 改为 <code>masked</code>。
+  {% else %}
+  摘要模式：本页不展示原始搜索内容、凭据或来源标识。
+  {% endif %}
+  同来源 + 同规则 + 同入口在 {{ rules.dedup_seconds|int }} 秒内合并为一条并累加次数。
+</p>
+<p class="muted">当前规则：{% for rule in rules.detectors %}{{ rule.id }} {{ rule.name }}{% if not loop.last %} · {% endif %}{% endfor %}{% if rules.detectors %} · {% endif %}{% for rule in rules.counters %}{{ rule.id }} {{ rule.name }}{% if not loop.last %} · {% endif %}{% endfor %}（共 {{ rules.detectors|length + rules.counters|length }} 条，来自 detection_rules.yaml）</p>
 {% endblock %}

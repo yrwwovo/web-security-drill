@@ -416,3 +416,13 @@ textarea { width: 100%; padding: 9px 12px; resize: vertical; }
   .service-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .header-search input { width: 92px; }
 }
+
+/* ---------- F13 / F14 证据列与严重度 ---------- */
+.evidence {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  word-break: normal;
+  overflow-wrap: anywhere;
+}
+.badge-high { background: var(--danger-bg); color: var(--danger-text); border-color: var(--danger-border); }
+.badge-mid  { background: var(--warning-bg); color: var(--warning-text); border-color: var(--warning-border); }
