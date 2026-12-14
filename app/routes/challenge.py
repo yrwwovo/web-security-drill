@@ -77,3 +77,15 @@ def submit(challenge_id):
     else:
         flash('答案不正确，请继续尝试', 'error')
     return redirect(url_for('challenge.detail', challenge_id=challenge_id))
+
+
+@challenge_bp.route('/reset', methods=['POST'])
+@login_required
+def reset():
+    """一键重置当前玩家的挑战进度（只清作答记录，不动业务与观测数据）。"""
+    player_id = services.get_challenge_player_id()
+    removed = services.reset_player_progress(player_id)
+    record('challenge_reset', challenge_player_id=player_id, removed=removed)
+    flash('已重置靶场：清除 %d 条作答记录，六道题回到未完成状态。' % removed,
+          'success')
+    return redirect(url_for('challenge.index'))

@@ -48,3 +48,12 @@ def generate_completion_token(challenge_id, player_id):
     raw = '%d:%s:%s' % (challenge_id, player_id, secret)
     digest = hashlib.sha256(raw.encode('utf-8')).hexdigest()[:32]
     return 'MS{%s}' % digest
+
+
+def reset_player_progress(player_id):
+    """重置当前玩家的全部挑战进度，返回删除的作答记录数。
+
+    只影响 player_id 对应的会话身份，不触碰业务数据、告警与流量记录；
+    重置后六道题重新回到“未完成”，可反复演练。
+    """
+    return models.reset_player_submissions(player_id)

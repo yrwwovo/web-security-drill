@@ -391,6 +391,11 @@ textarea { width: 100%; padding: 9px 12px; resize: vertical; }
 .challenge-portal-head { margin-bottom: 16px; }
 .challenge-portal-head h1 { margin-bottom: 4px; }
 .challenge-portal-head .muted { font-size: 14px; }
+.challenge-reset-row {
+  display: flex; align-items: center; gap: 10px;
+  margin-top: 10px; flex-wrap: wrap;
+}
+.challenge-reset-row .muted { font-size: 13px; }
 .challenge-num {
   display: inline-block; background: var(--primary); color: var(--primary-text);
   border-radius: var(--radius-sm); padding: 1px 10px; font-size: 13px;

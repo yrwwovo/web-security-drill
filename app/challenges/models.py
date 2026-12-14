@@ -112,3 +112,11 @@ def count_solvers(challenge_id):
         "WHERE challenge_id = %s AND result = 'correct'",
         (challenge_id,))
     return row['c']
+
+
+def reset_player_submissions(player_id):
+    """删除某个玩家（player_id）的全部作答记录，返回删除行数。"""
+    _, affected = execute(
+        'DELETE FROM challenge_submissions WHERE challenge_player_id = %s',
+        (player_id,))
+    return affected

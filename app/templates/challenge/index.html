@@ -7,6 +7,13 @@
   <div class="challenge-portal-head">
     <h1>Security Challenges</h1>
     <p class="muted">当前开放的挑战任务 · 已完成 {{ solved_count }} / {{ total_count }}</p>
+    <div class="challenge-reset-row">
+      <form method="post" action="{{ url_for('challenge.reset') }}"
+            onsubmit="return confirm('确定重置靶场？将清除当前玩家的全部挑战进度（六题作答记录），且不可恢复。');">
+        <button type="submit" class="btn-small btn-danger">重置靶场</button>
+      </form>
+      <span class="muted">重新开始：只清除当前玩家的作答记录，不影响业务数据与告警</span>
+    </div>
   </div>
 
   <div class="card-list">
